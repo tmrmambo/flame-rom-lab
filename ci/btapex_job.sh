@@ -39,7 +39,11 @@ grep -rn --include=*.java -E 'OneTrack|onetrack|com\.miui\.analytics|MiStat|TRAC
 for f in refs_xiaomi_ext xiaomi_files_in_apk provider_calls settings_mi_keys broadcasts_to_xiaomi telemetry_refs urls_in_bt_apex; do say "$f: $(wc -l < "$OUT/$f.txt") lines"; done
 # keep the decompiled sources of every file that matched, plus the small ones, for offline reading
 mkdir -p "$OUT/matched"
-cut -d: -f1 "$OUT/refs_xiaomi_ext.txt" | sort -u | head -n 120 | while read -r p; do [ -f "$p" ] && cp --parents "$p" "$OUT/matched/" 2>/dev/null; done
+# second pass: callers of the Xiaomi providers and every class that builds a content:// URI from the Xiaomi authority
+grep -rn --include=*.java -E 'SoundBoxClassify|mMiuiBluetoothContentAuthority|MiuiBluetoothContentAuthority|headsetdata|AirpodsModel|feature_all|device_classify' "$S" > "$OUT/refs_second_pass.txt" 2>/dev/null
+wc -l "$OUT/refs_second_pass.txt" | tee -a "$LOG"
+{ cut -d: -f1 "$OUT/refs_xiaomi_ext.txt"; cut -d: -f1 "$OUT/refs_second_pass.txt"; cut -d: -f1 "$OUT/provider_calls.txt"; find "$S/Bluetooth" -name 'AdapterService.java' -o -name 'SoundBoxClassify.java' -o -name 'MiuiBluetoothContentProvider*.java'; } | sort -u | head -n 300 | while read -r p; do [ -f "$p" ] && cp --parents "$p" "$OUT/matched/" 2>/dev/null; done
+say "matched files kept: $(find "$OUT/matched" -type f | wc -l)"
 cp "$APK.sha256" "$OUT/" 2>/dev/null; sudo sha256sum "$APK" "$JAR" > "$OUT/sha256.txt" 2>/dev/null
 sudo chown -R "$(id -u):$(id -g)" "$OUT" 2>/dev/null
 cd "$HERE" && tar -czf btapex_out.tar.gz btapex_out && ls -l btapex_out.tar.gz

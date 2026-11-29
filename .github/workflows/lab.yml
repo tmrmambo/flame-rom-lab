@@ -155,6 +155,26 @@ jobs:
           compression-level: 0
           retention-days: 3
 
+  assets:
+    if: ${{ inputs.mode == 'assets' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash ci/free_space.sh
+      - run: bash ci/setup_tools.sh
+      - name: Perf / thermal bundled policy files and APK assets
+        env:
+          URL: ${{ inputs.firmware_url }}
+        run: bash ci/assets_job.sh "$URL"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: assets
+          path: assets_out.tar.gz
+          compression-level: 0
+          retention-days: 3
+
   recovery:
     if: ${{ inputs.mode == 'recovery' }}
     runs-on: ubuntu-latest

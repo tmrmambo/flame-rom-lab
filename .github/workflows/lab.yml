@@ -134,6 +134,25 @@ jobs:
           compression-level: 0
           retention-days: 3
 
+  recimg:
+    if: ${{ inputs.mode == 'recimg' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash ci/setup_tools.sh
+      - name: Recovery mismatch screen and handlers
+        env:
+          URL: ${{ inputs.firmware_url }}
+        run: bash ci/recimg_job.sh "$URL"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: recimg
+          path: recimg_out.tar.gz
+          compression-level: 0
+          retention-days: 3
+
   wizard:
     if: ${{ inputs.mode == 'wizard' }}
     runs-on: ubuntu-latest

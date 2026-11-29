@@ -175,6 +175,26 @@ jobs:
           compression-level: 0
           retention-days: 3
 
+  thermal:
+    if: ${{ inputs.mode == 'thermal' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash ci/free_space.sh
+      - run: bash ci/setup_tools.sh
+      - name: mi_thermald and the encrypted thermal configs
+        env:
+          URL: ${{ inputs.firmware_url }}
+        run: bash ci/thermal_job.sh "$URL"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: thermal
+          path: thermal_out.tar.gz
+          compression-level: 0
+          retention-days: 3
+
   recovery:
     if: ${{ inputs.mode == 'recovery' }}
     runs-on: ubuntu-latest

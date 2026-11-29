@@ -20,3 +20,4 @@ for img in parts/*_a.img; do
   sudo mount -t "$T" -o "$O" "$img" "/mnt/lab/$n" && log "mounted $n ($T)" || log "MOUNT FAILED $n"
 done
 df -h / | tail -n 1
+if ! mountpoint -q /mnt/lab/system_ext 2>/dev/null && ! mountpoint -q /mnt/lab/system 2>/dev/null; then echo "NOTHING MOUNTED (tools missing or super unpack failed)"; exit 1; fi

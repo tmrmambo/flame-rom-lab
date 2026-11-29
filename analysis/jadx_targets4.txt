@@ -1,0 +1,16 @@
+product|/priv-app/MiuiCamera/MiuiCamera.apk|com.android.camera
+mi_ext|/product/priv-app/MIUIContactsTGlobal/MIUIContactsTGlobal.apk|com.android.contacts
+mi_ext|/product/priv-app/MiuiMmsGlobal/MiuiMmsGlobal.apk|com.android.mms
+system|/system/priv-app/CalendarProvider/CalendarProvider.apk|com.android.providers.calendar
+product|/app/MIUIThemeManagerGlobal/MIUIThemeManagerGlobal.apk|com.android.thememanager
+product|/app/MIUIGlobalLayout/MIUIGlobalLayout.apk|com.mi.globallayout
+product|/app/XmsCore/XmsCore.apk|com.miui.core
+product|/app/MiSound/MiSound.apk|com.miui.misound
+system|/system/priv-app/DeviceDiagnostics/DeviceDiagnostics.apk|com.android.devicediagnostics
+product|/priv-app/MISettings/MISettings.apk|com.xiaomi.misettings
+product|/priv-app/MIUIBarrage/MIUIBarrage.apk|com.xiaomi.barrage
+product|/app/MIUISystemUIPlugin/MIUISystemUIPlugin.apk|miui.systemui.plugin
+mi_ext|/product/app/SoterService/SoterService.apk|com.tencent.soter.soterserver
+mi_ext|/product/priv-app/com.trustonic.telecoms.setup/com.trustonic.telecoms.setup.apk|com.trustonic.telecoms.setup
+system|/system/priv-app/DynamicSystemInstallationService/DynamicSystemInstallationService.apk|com.android.dynsystem
+system|/system/priv-app/Shell/Shell.apk|com.android.shell

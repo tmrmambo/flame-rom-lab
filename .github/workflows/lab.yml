@@ -115,6 +115,26 @@ jobs:
           compression-level: 0
           retention-days: 3
 
+  jadx4:
+    if: ${{ inputs.mode == 'jadx4' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 200
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash ci/free_space.sh
+      - run: bash ci/setup_tools.sh
+      - name: JADX fourth target set
+        env:
+          URL: ${{ inputs.firmware_url }}
+        run: bash ci/jadx_job.sh "$URL" analysis/jadx_targets4.txt jadx_out4
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: jadx4
+          path: jadx_out4.tar
+          compression-level: 0
+          retention-days: 3
+
   recovery:
     if: ${{ inputs.mode == 'recovery' }}
     runs-on: ubuntu-latest

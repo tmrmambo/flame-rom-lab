@@ -1,0 +1,3 @@
+system_ext|/app/BluetoothExtension/BluetoothExtension.apk|com.xiaomi.bluetooth
+product|/data-app/MIUICalculatorGlobal/MIUICalculatorGlobal.apk|com.miui.calculator
+system_ext|/app/MiuiPrintSpooler/MiuiPrintSpooler.apk|com.android.printspooler

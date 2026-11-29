@@ -215,6 +215,30 @@ jobs:
           compression-level: 0
           retention-days: 3
 
+  jadx6:
+    if: ${{ inputs.mode == 'jadx6' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash ci/free_space.sh
+      - run: bash ci/setup_tools.sh
+      - name: JADX sixth target set (touchservice, aiasst.vision, HyperPhone, aod)
+        env:
+          URL: ${{ inputs.firmware_url }}
+        run: bash ci/jadx_job.sh "$URL" analysis/jadx_targets6.txt jadx_out6
+      - name: Dex class listing (thememanager, systemui plugin)
+        run: bash ci/dexlist_step.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: jadx6
+          path: |
+            jadx_out6.tar
+            dexlist_out.tar.gz
+          compression-level: 0
+          retention-days: 3
+
   recovery:
     if: ${{ inputs.mode == 'recovery' }}
     runs-on: ubuntu-latest

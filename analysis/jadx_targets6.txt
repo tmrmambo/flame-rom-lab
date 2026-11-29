@@ -1,0 +1,4 @@
+system_ext|/priv-app/TouchService/TouchService.apk|com.xiaomi.touchservice
+product|/app/AiAsstVision/AiAsstVision.apk|com.xiaomi.aiasst.vision
+system_ext|/priv-app/HyperPhone/HyperPhone.apk|com.xiaomi.phone
+product|/priv-app/MIUIAod/MIUIAod.apk|com.miui.aod

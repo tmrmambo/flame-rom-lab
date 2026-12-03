@@ -1,3 +1,4 @@
+system|/system/priv-app/HTMLViewer/HTMLViewer.apk
 product|/priv-app/MiuiCamera/MiuiCamera.apk
 product|/app/MIUIThemeManagerGlobal/MIUIThemeManagerGlobal.apk
 product|/app/XmsCore/XmsCore.apk

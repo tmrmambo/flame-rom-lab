@@ -14,6 +14,12 @@ while IFS='|' read -r part path; do
     mkdir -p "$OUT/apk/$part$(dirname "$path")"; cp -p "$src" "$OUT/apk/$part$path"
     echo "copied $part$path $(stat -c %s "$src")"
     d="$(dirname "$src")"; { echo "== $d"; ls -laR "$d" | head -n 40; echo "-- xattrs"; getfattr -d -m - -h "$src" "$d" 2>&1; } >> "$OUT/meta/apk_dirs.txt"
+    # manifest facts (sharedUserId, resolved) for the signing decisions
+    b=$(basename "$path" .apk); AAPT2="$(command -v aapt2 || ls $HOME/lab-bin/aapt2 2>/dev/null | head -n1)"
+    if [ -n "$AAPT2" ]; then
+      "$AAPT2" dump xmltree --file AndroidManifest.xml "$src" 2>&1 | grep -E 'sharedUserId|package=|coreApp|persistent|versionName' | head -n 8 > "$OUT/meta/$b.manifest_head.txt"
+      "$AAPT2" dump resources "$src" 2>&1 | grep -E -A2 '0x7f110846' | head -n 6 >> "$OUT/meta/$b.manifest_head.txt"
+    fi
   else echo "MISSING $src"; fi
 done < "$HERE/analysis/apks_list.txt"
 # 2. image facts: type, size, features, free space for every partition image of slot a

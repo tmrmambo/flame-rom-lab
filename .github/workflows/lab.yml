@@ -323,6 +323,26 @@ jobs:
           compression-level: 0
           retention-days: 1
 
+  imgtest:
+    if: ${{ inputs.mode == 'imgtest' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash ci/free_space.sh
+      - run: bash ci/setup_tools.sh
+      - name: Write the patched APK into a copy of system_a.img and verify
+        env:
+          URL: ${{ inputs.firmware_url }}
+        run: bash ci/imgtest_job.sh "$URL" "https://github.com/tmrmambo/flame-rom-lab/releases/download/pilot-htmlviewer-1/HTMLViewer_patched.apk" --apply
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: imgtest
+          path: imgtest_out.tar.gz
+          compression-level: 0
+          retention-days: 3
+
   recovery:
     if: ${{ inputs.mode == 'recovery' }}
     runs-on: ubuntu-latest

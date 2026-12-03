@@ -1,0 +1,8 @@
+targets 86 tokens 627
+  scanned MiuiBooster (10 files, 0s)
+  scanned NetworkBoost (108 files, 0s)
+  scanned com.android.deskclock (7750 files, 6s)
+  scanned com.android.htmlviewer (11620 files, 8s)
+  scanned com.android.intentresolver (15049 files, 11s)
+  scanned com.android.networkstack.overlay.miui (15049 files, 11s)
+EXIT=-1

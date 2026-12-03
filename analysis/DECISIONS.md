@@ -60,3 +60,9 @@ xiaomi.phone keep+patch (p029j1.b.handleMessage, p029j1.c.b); miui.aod keep; tou
 Known gaps: miui.home has no patch spec yet (U4 only gave hosts for FinderController); htmlviewer and SystemUI are in the override bucket although U1 showed override alone is insufficient for htmlviewer
 (its Application.onCreate fetches) and SystemUI relies on deleting com.miui.analytics (SDK's own HTTP fallback unverified).
 Everything that edits an APK depends on the UNTESTED self-sign + customized-permissions route: first phone test must verify it.
+
+
+## Update 2026-12-03 (OWNER decision, authoritative)
+- Tier A of the delete list (33 packages: accounts, cloud, push, ads, analytics, stores, payment, third-party preloads, updater, POCO launcher, networkstack overlay, entitlement.o2, securityadd, appfinder, minus-screen, thirdappassistant, bluetooth ext.) MAY BE DELETED, BUT ONLY IF the rest of the system stays self-consistent: no crash, no dead buttons. Every deletion needs a per-caller audit (HIDDEN / NOOP / CAUGHT / DEAD-UI / CRASH, and which process) and a concrete fix for every CRASH or DEAD-UI. Audits: reports Y2, Y3, Y4.
+- com.miui.android.fashiongallery (lock-screen carousel): owner wants it KEPT. Y1 decides whether it can be kept silent (offline-only). Until then it is NOT on the delete list.
+- soter and trustservice are KEPT (trustservice: component-override of rootpub.PubCertRevise + ota.SocidProvision). Tier B (26 functional apps) and tier C (7) are NOT deleted for now; owner will decide per package after the audits.

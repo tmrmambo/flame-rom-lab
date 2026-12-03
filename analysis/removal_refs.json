@@ -8,7 +8,8 @@
   "code_ref_labels": [],
   "n_code_refs": 0,
   "manifest_refs": [],
-  "xml_rc_refs": [],
+  "tree_refs": [],
+  "xml_to_clean": [],
   "perm_users_kept": [],
   "n_perm_users": 0,
   "samples": {}
@@ -24,10 +25,11 @@
   ],
   "n_code_refs": 1,
   "manifest_refs": [],
-  "xml_rc_refs": [
+  "tree_refs": [
    "tree/mi_ext/product/etc/miext_removable_apk_info.xml",
    "tree/system_ext/etc/forcedarkconfig/ForceDarkAppSettings.json"
   ],
+  "xml_to_clean": [],
   "perm_users_kept": [],
   "n_perm_users": 0,
   "samples": {
@@ -49,7 +51,8 @@
   "code_ref_labels": [],
   "n_code_refs": 0,
   "manifest_refs": [],
-  "xml_rc_refs": [],
+  "tree_refs": [],
+  "xml_to_clean": [],
   "perm_users_kept": [],
   "n_perm_users": 0,
   "samples": {}
@@ -62,15 +65,23 @@
   "uid": "",
   "code_ref_labels": [
    "com.android.settings",
+   "com.mi.android.globallauncher",
+   "com.miui.home",
+   "com.miui.notes",
+   "com.miui.screenshot",
    "com.miui.securitycenter",
    "miui-framework",
    "miui-services"
   ],
-  "n_code_refs": 9,
+  "n_code_refs": 14,
   "manifest_refs": [
    "manifests/system_ext/priv-app/MiIntentResolver/MiIntentResolver.apk.txt"
   ],
-  "xml_rc_refs": [
+  "tree_refs": [
+   "tree/system/system/etc/permissions/com.android.intentresolver.xml",
+   "tree/system_ext/etc/permissions/privapp-permissions-miui-system-ext.xml"
+  ],
+  "xml_to_clean": [
    "tree/system/system/etc/permissions/com.android.intentresolver.xml",
    "tree/system_ext/etc/permissions/privapp-permissions-miui-system-ext.xml"
   ],
@@ -84,6 +95,39 @@
      "if (str.equals(RecentAppOpsAccess.ANDROID_SYSTEM_PACKAGE_NAME) || str.equals(\"com.android.intentresolver\")) {"
     ]
    ],
+   "com.mi.android.globallauncher": [
+    [
+     "com/miui/home/launcher/FallbackHomeCompat.java",
+     34,
+     "hashSet.add(\"com.android.intentresolver\");"
+    ]
+   ],
+   "com.miui.home": [
+    [
+     "com/miui/home/launcher/FallbackHomeCompat.java",
+     34,
+     "hashSet.add(\"com.android.intentresolver\");"
+    ]
+   ],
+   "com.miui.notes": [
+    [
+     "com/miui/common/tool/RomUtils.java",
+     187,
+     "ApplicationInfo applicationInfo = BaseNoteApp.INSTANCE.getInstance().getPackageManager().getApplicationInfo(\"com.android.intentresolver\", 128);"
+    ],
+    [
+     "com/miui/notes/basefeature/noteedit/BaseHybridNoteEditFragment.java",
+     6131,
+     "context.grantUriPermission(\"com.android.intentresolver\", previewUri, 1);"
+    ]
+   ],
+   "com.miui.screenshot": [
+    [
+     "com/miui/mishare/app/connect/MiShareConstant.java",
+     19,
+     "public static final String PACKAGE_NAME_INTENT_RESOLVER = \"com.android.intentresolver\";"
+    ]
+   ],
    "com.miui.securitycenter": [
     [
      "com/miui/gamebooster/service/GameBoosterService.java",
@@ -94,25 +138,6 @@
      "com/miui/gamebooster/service/VideoToolBoxService.java",
      336,
      "f20242z.add(\"com.android.intentresolver\");"
-    ]
-   ],
-   "miui-framework": [
-    [
-     "miui/securityspace/XSpaceConstant.java",
-     165,
-     "REQUIRED_APPS.add(\"com.android.intentresolver\");"
-    ]
-   ],
-   "miui-services": [
-    [
-     "com/android/server/wm/ActivityStarterImpl.java",
-     123,
-     "private static final Set<String> PROJECTION_SWITCH_WHITE_LIST = new HashSet(Arrays.asList(\"com.lbe.security.miui\", \"com.miui.securitycenter\", \"com.ins"
-    ],
-    [
-     "com/android/server/wm/ActivityStarterImpl.java",
-     195,
-     "if (activityRecordForTokenLocked == null || !\"com.android.intentresolver\".equals(activityRecordForTokenLocked.packageName) || activityRecordForTokenLo"
     ]
    ]
   }
@@ -125,8 +150,11 @@
   "uid": "android.media",
   "code_ref_labels": [
    "NetworkBoost",
+   "com.android.phone",
    "com.android.settings",
+   "com.mi.android.globallauncher",
    "com.miui.daemon",
+   "com.miui.home",
    "com.miui.powerkeeper",
    "com.miui.securityadd",
    "com.miui.securitycenter",
@@ -134,14 +162,19 @@
    "miui-framework",
    "miui-services"
   ],
-  "n_code_refs": 21,
+  "n_code_refs": 26,
   "manifest_refs": [],
-  "xml_rc_refs": [
+  "tree_refs": [
    "tree/mi_ext/product/etc/cust_features/cust_features.xml",
    "tree/product/etc/permissions/privapp-permissions-product.xml",
    "tree/system/system/etc/permissions/privapp-permissions-miui-system.xml",
    "tree/system/system/etc/sysconfig/hiddenapi-package-whitelist.xml",
    "tree/system_ext/etc/perf_pkgconfig.xml"
+  ],
+  "xml_to_clean": [
+   "tree/product/etc/permissions/privapp-permissions-product.xml",
+   "tree/system/system/etc/permissions/privapp-permissions-miui-system.xml",
+   "tree/system/system/etc/sysconfig/hiddenapi-package-whitelist.xml"
   ],
   "perm_users_kept": [],
   "n_perm_users": 0,
@@ -151,11 +184,18 @@
      "com/xiaomi/NetworkBoost/slaservice/SLAAppLib.java",
      844,
      "for (String str2 : \"CN\".equalsIgnoreCase(SystemProperties.get(\"ro.boot.hwc\")) ? new String[]{\"air.tv.douyu.android\", \"com.duowan.kiwi\", \"com.ss.androi"
+    ]
+   ],
+   "com.android.phone": [
+    [
+     "com/android/phone/FiveGCloudController.java",
+     80,
+     "private static final String[] DUAL_DATA_CONCURRENT_MODE_WHITE_LIST_DEFAULT = {\"com.android.providers.downloads.ui\", \"com.android.providers.downloads\","
     ],
     [
-     "com/xiaomi/NetworkBoost/slaservice/SLAAppLib.java",
-     1139,
-     "i = packageManager.getApplicationInfo(\"com.android.providers.downloads.ui\", 0).uid;"
+     "com/android/phone/firewall/model/AppMonitor.java",
+     86,
+     "mGroupHeadUidMap.put(\"com.android.providers.downloads.ui\", -1);"
     ]
    ],
    "com.android.settings": [
@@ -170,6 +210,18 @@
      "list.add(\"com.android.providers.downloads.ui\");"
     ]
    ],
+   "com.mi.android.globallauncher": [
+    [
+     "com/miui/home/model/core/upgradelayout/UpgradeLayoutItemFactory.java",
+     15,
+     "private static String[] favoriteClassNameList = {\"com.xiaomi.shop.activity.MainTabActivity\", \"com.miui.video.HomeActivity\", \"com.xiaomi.gamecenter.ui."
+    ],
+    [
+     "com/miui/home/settings/preInstall/UninstallAppUtils.java",
+     20,
+     "private static final String[] CORE_UNINSTALLED_SYSTEM_APP = {\"com.xiaomi.scanner\", \"com.miui.weather2\", \"com.miui.notes\", \"com.miui.compass\", \"com.miu"
+    ]
+   ],
    "com.miui.daemon": [
     [
      "com/miui/daemon/mqsas/utils/scout/ScoutManager.java",
@@ -177,23 +229,16 @@
      "public static final Set APP_WHITELIST = new HashSet(Arrays.asList(\"com.mi.health\", \"com.mipay.wallet\", \"com.android.calendar\", \"com.mi.android.globalF"
     ]
    ],
-   "com.miui.powerkeeper": [
+   "com.miui.home": [
     [
-     "com/miui/powerkeeper/provider/PreSetApp.java",
-     27,
-     "mPreSetAppMap.put(\"com.android.providers.downloads.ui\", bool);"
+     "com/miui/home/model/core/upgradelayout/UpgradeLayoutItemFactory.java",
+     15,
+     "private static String[] favoriteClassNameList = {\"com.xiaomi.shop.activity.MainTabActivity\", \"com.miui.video.HomeActivity\", \"com.xiaomi.gamecenter.ui."
     ],
     [
-     "com/miui/powerkeeper/provider/PreSetGroup.java",
-     28,
-     "mGroupHeadUidMap.put(\"com.android.providers.downloads.ui\", -1);"
-    ]
-   ],
-   "com.miui.securityadd": [
-    [
-     "com/miui/superpower/AppSelectActivity.java",
-     213,
-     "arrayList2.add(\"com.android.providers.downloads.ui\");"
+     "com/miui/home/settings/preInstall/UninstallAppUtils.java",
+     20,
+     "private static final String[] CORE_UNINSTALLED_SYSTEM_APP = {\"com.xiaomi.scanner\", \"com.miui.weather2\", \"com.miui.notes\", \"com.miui.compass\", \"com.miu"
     ]
    ]
   }
@@ -205,37 +250,37 @@
   "signed_by": "platform",
   "uid": "",
   "code_ref_labels": [
-   "NetworkBoost",
-   "com.android.htmlviewer",
-   "com.android.provision",
+   "com.android.intentresolver",
    "com.android.settings",
-   "com.android.systemui",
+   "com.lbe.security.miui",
+   "com.mi.android.globallauncher",
+   "com.miui.audiomonitor",
+   "com.miui.bugreport",
    "com.miui.daemon",
-   "com.miui.guardprovider",
-   "com.miui.misightservice",
-   "com.miui.powerkeeper",
+   "com.miui.home",
+   "com.miui.notes",
    "com.miui.securityadd",
    "com.miui.securitycenter",
    "com.miui.securitycore",
-   "com.miui.vsimcore",
-   "com.qualcomm.location",
-   "com.xiaomi.hypercomm",
+   "com.xiaomi.mi_connect_service",
    "miui-framework",
-   "miui-services",
-   "miui-wifi-service"
+   "miui-services"
   ],
-  "n_code_refs": 64,
+  "n_code_refs": 39,
   "manifest_refs": [
    "manifests/mi_ext/product/priv-app/InCallUI/InCallUI.apk.txt",
-   "manifests/product/data-app/MIUINotes/MIUINotes.apk.txt",
-   "manifests/system/system/priv-app/TeleService/TeleService.apk.txt"
+   "manifests/product/data-app/MIUINotes/MIUINotes.apk.txt"
   ],
-  "xml_rc_refs": [
+  "tree_refs": [
    "tree/mi_ext/product/etc/miext_removable_apk_info.xml",
    "tree/mi_ext/product/etc/cust_features/cust_features.xml",
    "tree/mi_ext/system/etc/permissions/signature-permission-miext.xml",
    "tree/product/etc/device_features/blaze.xml",
    "tree/product/etc/device_features/flame.xml",
+   "tree/system/system/etc/permissions/privapp-permissions-qti.xml"
+  ],
+  "xml_to_clean": [
+   "tree/mi_ext/system/etc/permissions/signature-permission-miext.xml",
    "tree/system/system/etc/permissions/privapp-permissions-qti.xml"
   ],
   "perm_users_kept": [
@@ -246,59 +291,66 @@
   ],
   "n_perm_users": 4,
   "samples": {
-   "NetworkBoost": [
+   "com.android.intentresolver": [
     [
-     "com/xiaomi/NetworkBoost/slaservice/GameLatencyPredict.java",
-     776,
-     "Log.d(TAG, \"No historical records\");"
-    ],
-    [
-     "com/xiaomi/NetworkBoost/slaservice/GameLatencyPredict.java",
-     1132,
-     "printWriter.println(\" total records=\" + this.mRecordList.size());"
-    ]
-   ],
-   "com.android.htmlviewer": [
-    [
-     "androidx/appcompat/widget/ActivityChooserModel.java",
-     39,
-     "static final String TAG_HISTORICAL_RECORDS = \"historical-records\";"
-    ],
-    [
-     "androidx/appcompat/widget/ActivityChooserModel.java",
-     379,
-     "throw new XmlPullParserException(\"Share records file does not start with historical-records tag.\");"
-    ]
-   ],
-   "com.android.provision": [
-    [
-     "androidx/fragment/app/FragmentManager.java",
-     831,
-     "throw new IllegalStateException(\"Internal error with the back stack records\");"
+     "com/android/intentresolver/TapSharePreviewUiStubImpl.java",
+     143,
+     "arraySet.add(\"com.android.soundrecorder\");"
     ]
    ],
    "com.android.settings": [
     [
-     "androidx/fragment/app/FragmentManager.java",
-     845,
-     "throw new IllegalStateException(\"Internal error with the back stack records\");"
-    ],
-    [
      "com/android/settings/AccessControlSetApp.java",
      183,
      "hashSet.add(\"com.android.soundrecorder\");"
-    ]
-   ],
-   "com.android.systemui": [
-    [
-     "androidx/fragment/app/FragmentManager.java",
-     2458,
-     "throw new IllegalStateException(\"Internal error with the back stack records\");"
     ],
     [
-     "com/android/systemui/qs/MiuiQSPanel.java",
-     249,
-     "printWriter.println(\"  Tile records:\");"
+     "com/android/settings/applicationmode/AppController.java",
+     189,
+     "list.add(\"com.android.soundrecorder\");"
+    ]
+   ],
+   "com.lbe.security.miui": [
+    [
+     "com/lbe/security/service/PermissionConfiguration.java",
+     90,
+     "arrayList13.add(\"com.android.soundrecorder\");"
+    ],
+    [
+     "com/lbe/security/service/provider/PermissionManagerProvider.java",
+     110,
+     "private static final String RECORD_PACKAGE_NAME = \"com.android.soundrecorder\";"
+    ]
+   ],
+   "com.mi.android.globallauncher": [
+    [
+     "com/miui/home/launcher/notification/NotificationListener.java",
+     29,
+     "private static final String[] spacialNotificationArray = {\"com.miui.securitycenter\", \"com.miui.notes\", \"com.miui.screenrecorder\", \"com.android.soundre"
+    ],
+    [
+     "com/miui/home/model/core/upgradelayout/UpgradeLayoutItemFactory.java",
+     15,
+     "private static String[] favoriteClassNameList = {\"com.xiaomi.shop.activity.MainTabActivity\", \"com.miui.video.HomeActivity\", \"com.xiaomi.gamecenter.ui."
+    ]
+   ],
+   "com.miui.audiomonitor": [
+    [
+     "androidx/preference/ExpandButton.java",
+     5,
+     "import com.android.soundrecorder.ai.base.constants.Code;"
+    ],
+    [
+     "com/android/soundrecorder/ai/base/BuildConfig.java",
+     1,
+     "package com.android.soundrecorder.ai.base;"
+    ]
+   ],
+   "com.miui.bugreport": [
+    [
+     "com/xiaomi/miui/feedback/ui/util/ModuleHelper.java",
+     111,
+     "f18153c = new String[]{\"com.android.bluetooth\", \"com.android.quicksearchbox\", \"com.miui.gallery\", \"com.miui.player\", \"com.android.thememanager\", \"com."
     ]
    ]
   }
@@ -310,20 +362,33 @@
   "signed_by": "platform",
   "uid": "android.uid.updater",
   "code_ref_labels": [
+   "com.android.deskclock",
    "com.android.htmlviewer",
+   "com.android.intentresolver",
+   "com.android.phone",
    "com.android.provision",
    "com.android.settings",
    "com.android.systemui",
+   "com.lbe.security.miui",
+   "com.mi.android.globallauncher",
+   "com.milink.service",
+   "com.miui.android.fashiongallery",
+   "com.miui.bugreport",
    "com.miui.daemon",
+   "com.miui.home",
    "com.miui.misightservice",
+   "com.miui.notes",
+   "com.miui.notification",
    "com.miui.powerkeeper",
+   "com.miui.screenshot",
    "com.miui.securitycenter",
    "com.miui.securitycore",
    "com.qualcomm.location",
+   "com.xiaomi.mi_connect_service",
    "miui-framework",
    "miui-services"
   ],
-  "n_code_refs": 32,
+  "n_code_refs": 58,
   "manifest_refs": [
    "manifests/product/app/MIUIThemeManagerGlobal/MIUIThemeManagerGlobal.apk.txt",
    "manifests/product/app/Updater/Updater.apk.txt",
@@ -332,10 +397,14 @@
    "manifests/product/priv-app/MIUISecurityCenterGlobal/MIUISecurityCenterGlobal.apk.txt",
    "manifests/system/system/priv-app/HTMLViewer/HTMLViewer.apk.txt"
   ],
-  "xml_rc_refs": [
+  "tree_refs": [
    "tree/odm/etc/camera/cameraopt.json",
    "tree/odm/etc/camera/cameraopt_reclaim.json",
    "tree/system_ext/etc/perf_pkgconfig.xml",
+   "tree/system_ext/etc/permissions/package-shareduid-allowlist-miui-system-ext.xml",
+   "tree/system_ext/etc/sysconfig/power-save-conf.xml"
+  ],
+  "xml_to_clean": [
    "tree/system_ext/etc/permissions/package-shareduid-allowlist-miui-system-ext.xml",
    "tree/system_ext/etc/sysconfig/power-save-conf.xml"
   ],
@@ -354,6 +423,13 @@
   ],
   "n_perm_users": 11,
   "samples": {
+   "com.android.deskclock": [
+    [
+     "com/xiaomi/onetrack/util/u.java",
+     35,
+     "c.add(\"com.android.updater\");"
+    ]
+   ],
    "com.android.htmlviewer": [
     [
      "com/android/htmlviewer/ota/OtaService.java",
@@ -364,6 +440,25 @@
      "com/android/htmlviewer/ota/receiver/OtaCheckReceiver.java",
      18,
      "private static final String ACTION_UPDATE_SUCCESSED = \"com.android.updater.action.UPDATE_SUCCESSED\";"
+    ]
+   ],
+   "com.android.intentresolver": [
+    [
+     "com/xiaomi/onetrack/util/v.java",
+     36,
+     "c.add(\"com.android.updater\");"
+    ]
+   ],
+   "com.android.phone": [
+    [
+     "com/android/phone/FiveGPowerController.java",
+     477,
+     "} else if (action.equals(\"com.android.updater.action.COTA_CARRIER\")) {"
+    ],
+    [
+     "com/android/phone/MiCarrierConfigLoaderImpl.java",
+     47,
+     "if (action.equals(\"com.android.updater.action.COTA_CARRIER\")) {"
     ]
    ],
    "com.android.provision": [
@@ -389,25 +484,6 @@
      761,
      "intent2.setAction(\"com.android.updater.action.OTA_UPDATE_SUCCESSED\");"
     ]
-   ],
-   "com.android.systemui": [
-    [
-     "com/android/systemui/MiuiOperatorCustomizedPolicy.java",
-     381,
-     "}, new IntentFilter(\"com.android.updater.action.COTA_CARRIER\"), 2);"
-    ]
-   ],
-   "com.miui.daemon": [
-    [
-     "com/miui/daemon/mqsas/updater/ExceptionCheck.java",
-     146,
-     "intent.setComponent(new ComponentName(\"com.android.updater\", \"com.android.updater.UpdateService\"));"
-    ],
-    [
-     "com/miui/daemon/mqsas/updater/ExceptionCheck.java",
-     146,
-     "intent.setComponent(new ComponentName(\"com.android.updater\", \"com.android.updater.UpdateService\"));"
-    ]
    ]
   }
  },
@@ -417,15 +493,26 @@
   "tier": "T2",
   "signed_by": "platform",
   "uid": "android.uid.system",
-  "code_ref_labels": [],
-  "n_code_refs": 0,
+  "code_ref_labels": [
+   "com.miui.bugreport"
+  ],
+  "n_code_refs": 1,
   "manifest_refs": [],
-  "xml_rc_refs": [],
+  "tree_refs": [],
+  "xml_to_clean": [],
   "perm_users_kept": [
    "com.miui.bugreport"
   ],
   "n_perm_users": 1,
-  "samples": {}
+  "samples": {
+   "com.miui.bugreport": [
+    [
+     "com/xiaomi/miui/feedback/ui/util/navlog/ModelController.java",
+     59,
+     "return context.getContentResolver().query(Uri.parse(\"content://com.bsp.catchlog.catchlogprovider/get_config\"), null, null, null, \"desc\");"
+    ]
+   ]
+  }
  },
  {
   "target": "com.facebook.appmanager",
@@ -439,7 +526,12 @@
   ],
   "n_code_refs": 3,
   "manifest_refs": [],
-  "xml_rc_refs": [
+  "tree_refs": [
+   "tree/product/pangu/system/etc/permissions/facebook-hiddenapi-package-whitelist.xml",
+   "tree/product/pangu/system/etc/permissions/facebook-miui.xml",
+   "tree/system/system/etc/default-permissions/default-permissions-meta.xml"
+  ],
+  "xml_to_clean": [
    "tree/product/pangu/system/etc/permissions/facebook-hiddenapi-package-whitelist.xml",
    "tree/product/pangu/system/etc/permissions/facebook-miui.xml",
    "tree/system/system/etc/default-permissions/default-permissions-meta.xml"
@@ -480,7 +572,12 @@
   ],
   "n_code_refs": 4,
   "manifest_refs": [],
-  "xml_rc_refs": [
+  "tree_refs": [
+   "tree/product/pangu/system/etc/permissions/facebook-hiddenapi-package-whitelist.xml",
+   "tree/product/pangu/system/etc/permissions/facebook-miui.xml",
+   "tree/system/system/etc/permissions/privapp-permissions-miui-system.xml"
+  ],
+  "xml_to_clean": [
    "tree/product/pangu/system/etc/permissions/facebook-hiddenapi-package-whitelist.xml",
    "tree/product/pangu/system/etc/permissions/facebook-miui.xml",
    "tree/system/system/etc/permissions/privapp-permissions-miui-system.xml"
@@ -521,7 +618,11 @@
   ],
   "n_code_refs": 3,
   "manifest_refs": [],
-  "xml_rc_refs": [
+  "tree_refs": [
+   "tree/product/pangu/system/etc/permissions/facebook-hiddenapi-package-whitelist.xml",
+   "tree/system/system/etc/permissions/privapp-permissions-miui-system.xml"
+  ],
+  "xml_to_clean": [
    "tree/product/pangu/system/etc/permissions/facebook-hiddenapi-package-whitelist.xml",
    "tree/system/system/etc/permissions/privapp-permissions-miui-system.xml"
   ],
@@ -558,7 +659,8 @@
   "code_ref_labels": [],
   "n_code_refs": 0,
   "manifest_refs": [],
-  "xml_rc_refs": [],
+  "tree_refs": [],
+  "xml_to_clean": [],
   "perm_users_kept": [],
   "n_perm_users": 0,
   "samples": {}
@@ -574,7 +676,8 @@
   ],
   "n_code_refs": 1,
   "manifest_refs": [],
-  "xml_rc_refs": [],
+  "tree_refs": [],
+  "xml_to_clean": [],
   "perm_users_kept": [],
   "n_perm_users": 0,
   "samples": {
@@ -599,11 +702,16 @@
    "com.miui.securitycore",
    "miui-framework"
   ],
-  "n_code_refs": 5,
+  "n_code_refs": 4,
   "manifest_refs": [
    "manifests/mi_ext/product/app/GoogleOne_arm64/GoogleOne_arm64.apk.txt"
   ],
-  "xml_rc_refs": [
+  "tree_refs": [
+   "tree/product/etc/preferred-apps/google.xml",
+   "tree/product/etc/sysconfig/google-initial-package-stopped-states.xml",
+   "tree/product/etc/sysconfig/google.xml"
+  ],
+  "xml_to_clean": [
    "tree/product/etc/preferred-apps/google.xml",
    "tree/product/etc/sysconfig/google-initial-package-stopped-states.xml",
    "tree/product/etc/sysconfig/google.xml"
@@ -637,11 +745,6 @@
      "miui/securityspace/XSpaceConstant.java",
      88,
      "XSPACE_DEFAULT_BLACK_LIST.add(\"com.google.android.apps.docs\");"
-    ],
-    [
-     "miui/securityspace/XSpaceConstant.java",
-     127,
-     "XSPACE_DEFAULT_BLACK_LIST.add(\"com.google.android.apps.docs.editors.slides\");"
     ]
    ]
   }
@@ -653,6 +756,9 @@
   "signed_by": "other",
   "uid": "com.google.android.apps.maps",
   "code_ref_labels": [
+   "com.android.phone",
+   "com.mi.android.globallauncher",
+   "com.miui.home",
    "com.miui.powerkeeper",
    "com.miui.securityadd",
    "com.miui.securitycenter",
@@ -660,7 +766,7 @@
    "miui-framework",
    "miui-services"
   ],
-  "n_code_refs": 11,
+  "n_code_refs": 14,
   "manifest_refs": [
    "manifests/mi_ext/product/priv-app/Messages_arm64_hdpi/Messages_arm64_hdpi.apk.txt",
    "manifests/product/priv-app/FamilyLinkParentalControls/FamilyLinkParentalControls.apk.txt",
@@ -669,8 +775,12 @@
    "manifests/product/priv-app/Velvet/Velvet.apk.txt",
    "manifests/product/priv-app/Wellbeing/Wellbeing.apk.txt"
   ],
-  "xml_rc_refs": [
+  "tree_refs": [
    "tree/mi_ext/product/etc/cust_features/cust_features.xml",
+   "tree/product/etc/sysconfig/google-initial-package-stopped-states.xml",
+   "tree/product/etc/sysconfig/google.xml"
+  ],
+  "xml_to_clean": [
    "tree/product/etc/sysconfig/google-initial-package-stopped-states.xml",
    "tree/product/etc/sysconfig/google.xml"
   ],
@@ -679,6 +789,27 @@
   ],
   "n_perm_users": 1,
   "samples": {
+   "com.android.phone": [
+    [
+     "com/android/phone/FiveGPowerController.java",
+     282,
+     "private static final List NSA_SCG_POOR_OPTIMIZATION_WHITE_LIST = Arrays.asList(\"com.tencent.ig\", \"com.mobile.legends\", \"com.alibaba.aliexpresshd\", \"co"
+    ]
+   ],
+   "com.mi.android.globallauncher": [
+    [
+     "com/miui/home/launcher/allapps/recommend/AppInfoLaunchCountComparator.java",
+     48,
+     "ComponentKey componentKey4 = new ComponentKey(new ComponentName(\"com.google.android.apps.maps\", \"com.google.android.maps.MapsActivity\"), userHandleMyU"
+    ]
+   ],
+   "com.miui.home": [
+    [
+     "com/miui/home/launcher/allapps/recommend/AppInfoLaunchCountComparator.java",
+     48,
+     "ComponentKey componentKey4 = new ComponentKey(new ComponentName(\"com.google.android.apps.maps\", \"com.google.android.maps.MapsActivity\"), userHandleMyU"
+    ]
+   ],
    "com.miui.powerkeeper": [
     [
      "com/miui/powerkeeper/unionpower/corehandler/FanStateHandler.java",
@@ -709,20 +840,6 @@
      46,
      "String[] strArr = {\"com.google.android.gm\", \"com.google.android.apps.magazines\", \"com.google.android.apps.books\", \"com.google.android.apps.plus\", \"com"
     ]
-   ],
-   "com.miui.securitycore": [
-    [
-     "s3/c.java",
-     20,
-     "androidx.activity.d.u(arrayList, \"com.google.android.apps.inputmethod.hindi\", \"com.google.android.music\", \"com.google.android.apps.docs\", \"com.google."
-    ]
-   ],
-   "miui-framework": [
-    [
-     "miui/securityspace/XSpaceConstant.java",
-     89,
-     "XSPACE_DEFAULT_BLACK_LIST.add(\"com.google.android.apps.maps\");"
-    ]
    ]
   }
  },
@@ -734,20 +851,30 @@
   "uid": "",
   "code_ref_labels": [
    "com.android.settings",
+   "com.mi.android.globallauncher",
+   "com.miui.bugreport",
+   "com.miui.home",
    "com.miui.powerkeeper",
    "com.miui.securitycenter",
    "com.miui.securitycore",
    "miui-framework"
   ],
-  "n_code_refs": 12,
+  "n_code_refs": 13,
   "manifest_refs": [
    "manifests/mi_ext/product/app/GoogleOne_arm64/GoogleOne_arm64.apk.txt",
    "manifests/mi_ext/product/priv-app/Messages_arm64_hdpi/Messages_arm64_hdpi.apk.txt",
    "manifests/product/priv-app/Velvet/Velvet.apk.txt"
   ],
-  "xml_rc_refs": [
+  "tree_refs": [
    "tree/product/etc/default-permissions/default-permissions-google.xml",
    "tree/product/etc/displayconfig/rhythmic_app_category_list_backup.xml",
+   "tree/product/etc/permissions/privapp-permissions-gms-international-product.xml",
+   "tree/product/etc/preferred-apps/google.xml",
+   "tree/product/etc/sysconfig/google-initial-package-stopped-states.xml",
+   "tree/product/etc/sysconfig/google.xml"
+  ],
+  "xml_to_clean": [
+   "tree/product/etc/default-permissions/default-permissions-google.xml",
    "tree/product/etc/permissions/privapp-permissions-gms-international-product.xml",
    "tree/product/etc/preferred-apps/google.xml",
    "tree/product/etc/sysconfig/google-initial-package-stopped-states.xml",
@@ -763,9 +890,30 @@
      "if (5 == i && resolveInfo != null && (activityInfo = resolveInfo.activityInfo) != null && \"com.google.android.apps.photos\".equals(activityInfo.package"
     ],
     [
-     "com/android/settings/DefalutApplicationLoader.java",
-     217,
-     "packageManager.clearPackagePreferredActivities(\"com.google.android.apps.photos\");"
+     "com/android/settings/applications/PreferredSettings.java",
+     140,
+     "if (\"com.google.android.apps.photos\".equals(resolveInfo2.activityInfo.packageName)) {"
+    ]
+   ],
+   "com.mi.android.globallauncher": [
+    [
+     "com/miui/home/launcher/allapps/recommend/AppInfoLaunchCountComparator.java",
+     70,
+     "ComponentKey componentKey15 = new ComponentKey(new ComponentName(\"com.google.android.apps.photos\", \"com.google.android.apps.photos.home.HomeActivity\")"
+    ]
+   ],
+   "com.miui.bugreport": [
+    [
+     "com/xiaomi/miui/feedback/ui/util/document/AndroidDocumentUtil.java",
+     284,
+     "return \"com.google.android.apps.photos.contentprovider\".equals(uri.getAuthority()) && uri.toString().contains(\"mediakey\");"
+    ]
+   ],
+   "com.miui.home": [
+    [
+     "com/miui/home/launcher/allapps/recommend/AppInfoLaunchCountComparator.java",
+     70,
+     "ComponentKey componentKey15 = new ComponentKey(new ComponentName(\"com.google.android.apps.photos\", \"com.google.android.apps.photos.home.HomeActivity\")"
     ]
    ],
    "com.miui.powerkeeper": [
@@ -786,25 +934,6 @@
      46,
      "String[] strArr = {\"com.google.android.gm\", \"com.google.android.apps.magazines\", \"com.google.android.apps.books\", \"com.google.android.apps.plus\", \"com"
     ]
-   ],
-   "com.miui.securitycore": [
-    [
-     "s3/c.java",
-     21,
-     "androidx.activity.d.u(arrayList, \"com.android.chrome\", \"com.google.android.videos\", \"com.google.android.apps.photos\", \"com.google.android.talk\");"
-    ]
-   ],
-   "miui-framework": [
-    [
-     "android/media/VideoBoxVppStubImpl.java",
-     21,
-     "private static List<String> mVideoPkg = new ArrayList(Arrays.asList(SecurityManager.SKIP_INTERCEPT_PACKAGE, \"com.miui.video\", \"com.qiyi.video\", \"tv.pp"
-    ],
-    [
-     "miui/securityspace/XSpaceConstant.java",
-     92,
-     "XSPACE_DEFAULT_BLACK_LIST.add(\"com.google.android.apps.photos\");"
-    ]
    ]
   }
  },
@@ -815,19 +944,31 @@
   "signed_by": "other",
   "uid": "",
   "code_ref_labels": [
+   "com.miui.audiomonitor",
    "miui-framework"
   ],
-  "n_code_refs": 1,
+  "n_code_refs": 2,
   "manifest_refs": [
    "manifests/mi_ext/product/priv-app/Messages_arm64_hdpi/Messages_arm64_hdpi.apk.txt"
   ],
-  "xml_rc_refs": [
+  "tree_refs": [
+   "tree/product/etc/default-permissions/default-permissions-google.xml",
+   "tree/product/etc/permissions/privapp-permissions-gms-international-product.xml"
+  ],
+  "xml_to_clean": [
    "tree/product/etc/default-permissions/default-permissions-google.xml",
    "tree/product/etc/permissions/privapp-permissions-gms-international-product.xml"
   ],
   "perm_users_kept": [],
   "n_perm_users": 0,
   "samples": {
+   "com.miui.audiomonitor": [
+    [
+     "com/miui/audiomonitor/voiprecord/utils/CloudControlUtil.java",
+     115,
+     "sPakages = new String[]{\"us.zoom.videomeetings\", \"com.microsoft.teams\", \"com.google.android.apps.tachyon\", \"com.whatsapp\", \"com.facebook.orca\"};"
+    ]
+   ],
    "miui-framework": [
     [
      "miui/securityspace/XSpaceConstant.java",
@@ -849,7 +990,11 @@
   ],
   "n_code_refs": 5,
   "manifest_refs": [],
-  "xml_rc_refs": [
+  "tree_refs": [
+   "tree/product/etc/sysconfig/google-initial-package-stopped-states.xml",
+   "tree/product/etc/sysconfig/google.xml"
+  ],
+  "xml_to_clean": [
    "tree/product/etc/sysconfig/google-initial-package-stopped-states.xml",
    "tree/product/etc/sysconfig/google.xml"
   ],
@@ -870,9 +1015,9 @@
      "private static final List<String> PACKAGE_LIST_FOR_AON = new ArrayList(Arrays.asList(\"com.miui.video\", \"com.miui.mediaviewer\", \"com.miui.videoplayer\","
     ],
     [
-     "com/android/server/audio/AudioServiceStubImpl.java",
-     368,
-     "private static final String[] SUPPORTED_MUSICLIGHT_PACKAGE = {\"com.tencent.qqmusic\", \"com.netease.cloudmusic\", \"com.kugou.android\", \"cn.kuwo.player\", "
+     "com/android/server/audio/MQSUtils.java",
+     62,
+     "private static final Set<String> mMusicWhiteList = new HashSet(Arrays.asList(\"com.netease.cloudmusic\", \"com.tencent.qqmusic\", \"com.iloen.melon\", \"mp3."
     ]
    ]
   }
@@ -884,61 +1029,41 @@
   "signed_by": "other",
   "uid": "",
   "code_ref_labels": [
-   "com.android.htmlviewer",
-   "com.android.provision",
+   "com.android.phone",
    "com.android.settings",
-   "com.android.systemui",
-   "com.miui.daemon",
-   "com.miui.guardprovider",
-   "com.miui.misightservice",
+   "com.mi.android.globallauncher",
+   "com.miui.home",
    "com.miui.powerkeeper",
    "com.miui.securityadd",
    "com.miui.securitycenter",
    "com.miui.securitycore",
-   "com.qualcomm.location",
-   "com.xiaomi.hypercomm",
    "miui-framework",
    "miui-services"
   ],
-  "n_code_refs": 57,
+  "n_code_refs": 12,
   "manifest_refs": [
    "manifests/mi_ext/product/app/GoogleOne_arm64/GoogleOne_arm64.apk.txt",
-   "manifests/mi_ext/product/priv-app/AndroidSystemIntelligence_Infrastructure_arm64/AndroidSystemIntelligence_Infrastructure_arm64.apk.txt",
-   "manifests/mi_ext/product/priv-app/Messages_arm64_hdpi/Messages_arm64_hdpi.apk.txt",
-   "manifests/mi_ext/product/priv-app/MiuiMmsGlobal/MiuiMmsGlobal.apk.txt",
-   "manifests/mi_ext/product/priv-app/PrivateComputeServices_arm64/PrivateComputeServices_arm64.apk.txt",
-   "manifests/mi_ext/product/priv-app/SearchSelector/SearchSelector.apk.txt"
+   "manifests/product/data-app/MIUINotes/MIUINotes.apk.txt",
+   "manifests/product/priv-app/Velvet/Velvet.apk.txt"
   ],
-  "xml_rc_refs": [
-   "tree/mi_ext/product/etc/cust_features/cust_features.xml",
-   "tree/odm/etc/camera/cameraopt.json",
-   "tree/product/etc/local_adaptive_app_list.xml",
-   "tree/product/etc/permissions/privapp-permissions-gms-international-product.xml",
-   "tree/product/etc/permissions/split-permissions-google.xml",
-   "tree/product/etc/preferred-apps/google.xml"
+  "tree_refs": [
+   "tree/product/etc/preferred-apps/google.xml",
+   "tree/product/etc/sysconfig/google-initial-package-stopped-states.xml"
+  ],
+  "xml_to_clean": [
+   "tree/product/etc/preferred-apps/google.xml",
+   "tree/product/etc/sysconfig/google-initial-package-stopped-states.xml"
   ],
   "perm_users_kept": [
    "com.google.android.googlequicksearchbox"
   ],
   "n_perm_users": 1,
   "samples": {
-   "com.android.htmlviewer": [
+   "com.android.phone": [
     [
-     "androidx/activity/result/contract/ActivityResultContracts.java",
-     385,
-     "public static final String GMS_ACTION_PICK_IMAGES = \"com.google.android.gms.provider.action.PICK_IMAGES\";"
-    ],
-    [
-     "androidx/activity/result/contract/ActivityResultContracts.java",
-     386,
-     "public static final String GMS_EXTRA_PICK_IMAGES_MAX = \"com.google.android.gms.provider.extra.PICK_IMAGES_MAX\";"
-    ]
-   ],
-   "com.android.provision": [
-    [
-     "com/android/provision/Utils.java",
-     251,
-     "arrayList.add(\"com.google.android.gms\");"
+     "com/android/phone/FiveGPowerController.java",
+     282,
+     "private static final List NSA_SCG_POOR_OPTIMIZATION_WHITE_LIST = Arrays.asList(\"com.tencent.ig\", \"com.mobile.legends\", \"com.alibaba.aliexpresshd\", \"co"
     ]
    ],
    "com.android.settings": [
@@ -948,33 +1073,37 @@
      "hashSet.add(\"com.google.android.gm\");"
     ],
     [
-     "com/android/settings/MiuiSettings.java",
-     1723,
-     "Bundle bundle = packageManager.getActivityInfo(new ComponentName(\"com.google.android.gms\", \"com.google.android.gms.app.settings.GoogleSettingsIALink\")"
+     "com/android/settings/display/DisplayUtils.java",
+     39,
+     "hashSet.add(\"com.google.android.gm\");"
     ]
    ],
-   "com.android.systemui": [
+   "com.mi.android.globallauncher": [
     [
-     "com/android/systemui/qs/customize/MiuiTileQueryHelper$$ExternalSyntheticLambda1.java",
-     74,
-     "if (spec.equals(\"custom(com.google.android.gms/.nearby.sharing.SharingTileService)\")) {"
-    ],
-    [
-     "com/android/systemui/qs/pipeline/data/repository/MiuiDefaultTilesRepository.java",
-     53,
-     "return \",custom(com.google.android.gms/.nearby.sharing.SharingTileService),scanner,wallet,custom(com.miui.screenrecorder/.service.QuickService)\";"
+     "com/miui/home/launcher/allapps/recommend/AppInfoLaunchCountComparator.java",
+     72,
+     "ComponentKey componentKey16 = new ComponentKey(new ComponentName(\"com.google.android.gm\", \"com.google.android.gm.ConversationListActivityGmail\"), user"
     ]
    ],
-   "com.miui.daemon": [
+   "com.miui.home": [
     [
-     "com/ot/pubsub/util/DeviceUtil.java",
-     141,
-     "parcelObtain.writeInterfaceToken(\"com.google.android.gms.ads.identifier.internal.IAdvertisingIdService\");"
-    ],
+     "com/miui/home/launcher/allapps/recommend/AppInfoLaunchCountComparator.java",
+     72,
+     "ComponentKey componentKey16 = new ComponentKey(new ComponentName(\"com.google.android.gm\", \"com.google.android.gm.ConversationListActivityGmail\"), user"
+    ]
+   ],
+   "com.miui.powerkeeper": [
     [
-     "com/ot/pubsub/util/DeviceUtil.java",
-     158,
-     "parcelObtain.writeInterfaceToken(\"com.google.android.gms.ads.identifier.internal.IAdvertisingIdService\");"
+     "com/miui/powerkeeper/utils/GmsCoreUtils.java",
+     15,
+     "private static final String[] GOOGLE_APPS_ARRAY = {\"com.google.android.gm\", \"com.google.android.apps.magazines\", \"com.google.android.apps.books\", \"com"
+    ]
+   ],
+   "com.miui.securityadd": [
+    [
+     "com/miui/superpower/SuperPowerConst.java",
+     32,
+     "hashSet.add(\"com.google.android.gm\");"
     ]
    ]
   }
@@ -988,7 +1117,8 @@
   "code_ref_labels": [],
   "n_code_refs": 0,
   "manifest_refs": [],
-  "xml_rc_refs": [],
+  "tree_refs": [],
+  "xml_to_clean": [],
   "perm_users_kept": [],
   "n_perm_users": 0,
   "samples": {}
@@ -1007,7 +1137,10 @@
   ],
   "n_code_refs": 5,
   "manifest_refs": [],
-  "xml_rc_refs": [
+  "tree_refs": [
+   "tree/system/system/etc/sysconfig/google-hiddenapi-package-allowlist.xml"
+  ],
+  "xml_to_clean": [
    "tree/system/system/etc/sysconfig/google-hiddenapi-package-allowlist.xml"
   ],
   "perm_users_kept": [],
@@ -1062,7 +1195,11 @@
   ],
   "n_code_refs": 4,
   "manifest_refs": [],
-  "xml_rc_refs": [
+  "tree_refs": [
+   "tree/product/etc/sysconfig/google-initial-package-stopped-states.xml",
+   "tree/product/etc/sysconfig/google.xml"
+  ],
+  "xml_to_clean": [
    "tree/product/etc/sysconfig/google-initial-package-stopped-states.xml",
    "tree/product/etc/sysconfig/google.xml"
   ],
@@ -1107,23 +1244,31 @@
   "uid": "",
   "code_ref_labels": [
    "NetworkBoost",
+   "com.android.phone",
    "com.android.settings",
+   "com.mi.android.globallauncher",
+   "com.miui.home",
    "com.miui.powerkeeper",
    "com.miui.securitycenter",
    "com.miui.securitycore",
    "miui-framework",
-   "miui-services"
+   "miui-services",
+   "services"
   ],
-  "n_code_refs": 16,
+  "n_code_refs": 20,
   "manifest_refs": [
    "manifests/product/data-app/MIUINotes/MIUINotes.apk.txt"
   ],
-  "xml_rc_refs": [
+  "tree_refs": [
    "tree/mi_ext/product/etc/cust_features/cust_features.xml",
    "tree/product/etc/displayconfig/rhythmic_app_category_list_backup.xml",
    "tree/product/etc/sysconfig/google-initial-package-stopped-states.xml",
    "tree/product/etc/sysconfig/google.xml",
    "tree/system_ext/etc/perf_pkgconfig.xml"
+  ],
+  "xml_to_clean": [
+   "tree/product/etc/sysconfig/google-initial-package-stopped-states.xml",
+   "tree/product/etc/sysconfig/google.xml"
   ],
   "perm_users_kept": [],
   "n_perm_users": 0,
@@ -1133,11 +1278,13 @@
      "com/xiaomi/NetworkBoost/slaservice/SLAAppLib.java",
      729,
      "for (String str2 : \"CN\".equalsIgnoreCase(SystemProperties.get(\"ro.boot.hwc\")) ? new String[]{mSLSVoIPAppPN, \"com.tencent.mobileqq\", \"com.eg.android.Al"
-    ],
+    ]
+   ],
+   "com.android.phone": [
     [
-     "com/xiaomi/NetworkBoost/slaservice/SLAAppLib.java",
-     844,
-     "for (String str2 : \"CN\".equalsIgnoreCase(SystemProperties.get(\"ro.boot.hwc\")) ? new String[]{\"air.tv.douyu.android\", \"com.duowan.kiwi\", \"com.ss.androi"
+     "com/android/phone/FiveGPowerController.java",
+     282,
+     "private static final List NSA_SCG_POOR_OPTIMIZATION_WHITE_LIST = Arrays.asList(\"com.tencent.ig\", \"com.mobile.legends\", \"com.alibaba.aliexpresshd\", \"co"
     ]
    ],
    "com.android.settings": [
@@ -1152,30 +1299,30 @@
      "hashSet.add(\"com.google.android.youtube\");"
     ]
    ],
+   "com.mi.android.globallauncher": [
+    [
+     "com/miui/home/launcher/allapps/recommend/AppInfoLaunchCountComparator.java",
+     80,
+     "ComponentKey componentKey20 = new ComponentKey(new ComponentName(\"com.google.android.youtube\", \"com.google.android.youtube.app.honeycomb.Shell$HomeAct"
+    ],
+    [
+     "com/miui/home/model/core/LauncherModel.java",
+     860,
+     "if (\"com.google.android.youtube/.app.honeycomb.Shell$HomeActivity\".equals(strFlattenToShortString)) {"
+    ]
+   ],
+   "com.miui.home": [
+    [
+     "com/miui/home/launcher/allapps/recommend/AppInfoLaunchCountComparator.java",
+     80,
+     "ComponentKey componentKey20 = new ComponentKey(new ComponentName(\"com.google.android.youtube\", \"com.google.android.youtube.app.honeycomb.Shell$HomeAct"
+    ]
+   ],
    "com.miui.powerkeeper": [
     [
      "com/miui/powerkeeper/utils/GmsCoreUtils.java",
      15,
      "private static final String[] GOOGLE_APPS_ARRAY = {\"com.google.android.gm\", \"com.google.android.apps.magazines\", \"com.google.android.apps.books\", \"com"
-    ]
-   ],
-   "com.miui.securitycenter": [
-    [
-     "p226r1/c.java",
-     107,
-     "arrayList3.add(\"com.google.android.youtube\");"
-    ],
-    [
-     "p307x4/a.java",
-     46,
-     "String[] strArr = {\"com.google.android.gm\", \"com.google.android.apps.magazines\", \"com.google.android.apps.books\", \"com.google.android.apps.plus\", \"com"
-    ]
-   ],
-   "com.miui.securitycore": [
-    [
-     "s3/c.java",
-     19,
-     "androidx.activity.d.u(arrayList, \"com.google.android.youtube\", \"com.google.android.googlequicksearchbox\", \"com.android.vending\", \"com.google.android.m"
     ]
    ]
   }
@@ -1190,9 +1337,10 @@
    "com.miui.securitycenter",
    "miui-framework"
   ],
-  "n_code_refs": 4,
+  "n_code_refs": 3,
   "manifest_refs": [],
-  "xml_rc_refs": [],
+  "tree_refs": [],
+  "xml_to_clean": [],
   "perm_users_kept": [],
   "n_perm_users": 0,
   "samples": {
@@ -1224,23 +1372,35 @@
   "signed_by": "platform",
   "uid": "",
   "code_ref_labels": [
+   "com.android.deskclock",
    "com.android.settings",
+   "com.mi.android.globallauncher",
+   "com.miui.audiomonitor",
    "com.miui.guardprovider",
+   "com.miui.home",
    "com.miui.misightservice",
+   "com.miui.notes",
+   "com.miui.notification",
+   "com.miui.screenrecorder",
    "com.miui.securitycenter",
+   "com.xiaomi.mi_connect_service",
    "miui-framework",
    "miui-services",
-   "miui-wifi-service"
+   "miui-wifi-service",
+   "services"
   ],
-  "n_code_refs": 19,
+  "n_code_refs": 30,
   "manifest_refs": [
    "manifests/product/data-app/MIUIDeskClockGlobal/MIUIDeskClockGlobal.apk.txt",
    "manifests/system_ext/priv-app/AuthManager/AuthManager.apk.txt"
   ],
-  "xml_rc_refs": [
+  "tree_refs": [
    "tree/mi_ext/product/etc/cust_features/cust_features.xml",
    "tree/odm/etc/camera/cameraopt.json",
    "tree/odm/etc/camera/cameraopt_reclaim.json",
+   "tree/system_ext/etc/permissions/privapp-permissions-miui-system-ext.xml"
+  ],
+  "xml_to_clean": [
    "tree/system_ext/etc/permissions/privapp-permissions-miui-system-ext.xml"
   ],
   "perm_users_kept": [
@@ -1253,6 +1413,18 @@
   ],
   "n_perm_users": 6,
   "samples": {
+   "com.android.deskclock": [
+    [
+     "com/android/deskclock/addition/MiuiSecurity.java",
+     7,
+     "private static final String PACKAGE_NAME = \"com.lbe.security.miui\";"
+    ],
+    [
+     "com/android/deskclock/util/permission/PermissionUtil.java",
+     45,
+     "return context.getPackageManager().getApplicationInfo(\"com.lbe.security.miui\", 128).metaData.getBoolean(\"miui.supportGetPermissionState\", false);"
+    ]
+   ],
    "com.android.settings": [
     [
      "com/android/settings/applications/AppInfoBase.java",
@@ -1265,6 +1437,20 @@
      "intent.setPackage(\"com.lbe.security.miui\");"
     ]
    ],
+   "com.mi.android.globallauncher": [
+    [
+     "com/miui/home/model/core/LauncherProvider.java",
+     1836,
+     "long jQueryInstalledComponentId6 = queryInstalledComponentId(sQLiteDatabase, \"com.lbe.security.miui/com.lbe.security.ui.MainActivity\");"
+    ]
+   ],
+   "com.miui.audiomonitor": [
+    [
+     "com/miui/audiomonitor/utils/Utils.java",
+     75,
+     "PackageInfo packageInfo = context.getPackageManager().getPackageInfo(\"com.lbe.security.miui\", 128);"
+    ]
+   ],
    "com.miui.guardprovider": [
     [
      "Z1/e.java",
@@ -1272,35 +1458,11 @@
      "context.getContentResolver().call(Uri.parse(\"content://com.lbe.security.miui.su\"), \"GrantGuardProvider\", (String) null, (Bundle) null);"
     ]
    ],
-   "com.miui.misightservice": [
+   "com.miui.home": [
     [
-     "z0/t.java",
-     630,
-     "Bundle bundleCall = MiSightApplication.getContext().getContentResolver().call(Uri.parse(\"content://com.lbe.security.miui.permmgr\"), \"19\", str2, new Bu"
-    ]
-   ],
-   "com.miui.securitycenter": [
-    [
-     "com/miui/appmanager/fragment/AMSettingsFragment.java",
-     195,
-     "this.f17310a.getContentResolver().call(Uri.parse(\"content://\" + UserHandle.myUserId() + \"@com.lbe.security.miui.permmgr\"), String.valueOf(30), (String"
-    ],
-    [
-     "com/miui/gamebooster/beauty/BeautyService.java",
-     347,
-     "arrayList.add(\"com.lbe.security.miui\");"
-    ]
-   ],
-   "miui-framework": [
-    [
-     "android/app/AppOpsManagerInjector.java",
-     125,
-     "sAllowAutoStartPkgs.add(\"com.lbe.security.miui\");"
-    ],
-    [
-     "android/content/pm/PackageManagerImpl.java",
-     12,
-     "private static final String PKG_AUTH_MANAGER = \"com.lbe.security.miui\";"
+     "com/miui/home/model/core/LauncherProvider.java",
+     1836,
+     "long jQueryInstalledComponentId6 = queryInstalledComponentId(sQLiteDatabase, \"com.lbe.security.miui/com.lbe.security.ui.MainActivity\");"
     ]
    ]
   }
@@ -1314,7 +1476,8 @@
   "code_ref_labels": [],
   "n_code_refs": 0,
   "manifest_refs": [],
-  "xml_rc_refs": [],
+  "tree_refs": [],
+  "xml_to_clean": [],
   "perm_users_kept": [],
   "n_perm_users": 0,
   "samples": {}
@@ -1330,9 +1493,10 @@
   ],
   "n_code_refs": 1,
   "manifest_refs": [],
-  "xml_rc_refs": [
+  "tree_refs": [
    "tree/vendor/etc/selinux/vendor_seapp_contexts"
   ],
+  "xml_to_clean": [],
   "perm_users_kept": [],
   "n_perm_users": 0,
   "samples": {
@@ -1352,20 +1516,28 @@
   "signed_by": "platform",
   "uid": "",
   "code_ref_labels": [
+   "com.android.intentresolver",
    "com.android.settings",
    "com.android.systemui",
+   "com.android.updater",
+   "com.mi.android.globallauncher",
+   "com.milink.service",
+   "com.miui.bugreport",
    "com.miui.daemon",
+   "com.miui.home",
+   "com.miui.notes",
    "com.miui.powerkeeper",
    "com.miui.securitycenter",
    "com.miui.securitycore",
    "miui-framework",
    "miui-services"
   ],
-  "n_code_refs": 19,
+  "n_code_refs": 28,
   "manifest_refs": [],
-  "xml_rc_refs": [
+  "tree_refs": [
    "tree/product/etc/displayconfig/rhythmic_app_category_list_backup.xml"
   ],
+  "xml_to_clean": [],
   "perm_users_kept": [
    "com.android.contacts",
    "com.android.mms",
@@ -1382,6 +1554,13 @@
   ],
   "n_perm_users": 15,
   "samples": {
+   "com.android.intentresolver": [
+    [
+     "com/android/intentresolver/TapSharePreviewUiStubImpl.java",
+     145,
+     "arraySet.add(\"com.mi.android.globalFileexplorer\");"
+    ]
+   ],
    "com.android.settings": [
     [
      "com/android/settings/AccessControlSetApp.java",
@@ -1399,37 +1578,37 @@
      "com/android/systemui/usb/StorageNotification.java",
      349,
      "intent2.setPackage(\"com.mi.android.globalFileexplorer\");"
+    ]
+   ],
+   "com.android.updater": [
+    [
+     "com/android/updater/cota/InstallApkSessionApi.java",
+     69,
+     "intent.setPackage(\"com.mi.android.globalFileexplorer\");"
     ],
     [
-     "com/android/systemui/usb/StorageNotification.java",
-     351,
-     "intent.setClassName(\"com.mi.android.globalFileexplorer\", \"com.android.fileexplorer.FileExplorerTabActivity\");"
+     "Y/l.java",
+     363,
+     "intent.setPackage(\"com.mi.android.globalFileexplorer\");"
     ]
    ],
-   "com.miui.daemon": [
+   "com.mi.android.globallauncher": [
     [
-     "com/miui/daemon/mqsas/utils/scout/ScoutManager.java",
-     66,
-     "public static final Set APP_WHITELIST = new HashSet(Arrays.asList(\"com.mi.health\", \"com.mipay.wallet\", \"com.android.calendar\", \"com.mi.android.globalF"
-    ]
-   ],
-   "com.miui.powerkeeper": [
-    [
-     "com/miui/powerkeeper/schedassi/SchedAssi.java",
-     80,
-     "} else if (packageNameByUid.equals(\"com.android.fileexplorer\") || packageNameByUid.equals(\"com.mi.android.globalFileexplorer\")) {"
-    ]
-   ],
-   "com.miui.securitycenter": [
-    [
-     "com/miui/auth/BiometricActivity.java",
-     221,
-     "} else if (\"com.android.fileexplorer\".equals(str) || \"com.mi.android.globalFileexplorer\".equals(str)) {"
+     "com/miui/home/launcher/allapps/recommend/AppInfoLaunchCountComparator.java",
+     46,
+     "ComponentKey componentKey3 = new ComponentKey(new ComponentName(\"com.mi.android.globalFileexplorer\", \"com.android.fileexplorer.FileExplorerTabActivity"
     ],
     [
-     "com/miui/privacypassword/b.java",
-     84,
-     "String str = Build.IS_INTERNATIONAL_BUILD ? \"privacy_password_module_com.mi.android.globalFileexplorer\" : \"privacy_password_module_com.android.fileexp"
+     "com/miui/home/model/core/LauncherProvider.java",
+     2323,
+     "upgradeComponentName(sQLiteDatabase, new ComponentName(\"com.android.fileexplorer\", \"com.android.fileexplorer.FileExplorerTabActivity\"), new ComponentN"
+    ]
+   ],
+   "com.milink.service": [
+    [
+     "com/milink/ui/setting/ScreenProjectionExampleFragment.java",
+     42,
+     "intent.setPackage(\"com.mi.android.globalFileexplorer\");"
     ]
    ]
   }
@@ -1441,14 +1620,20 @@
   "signed_by": "platform",
   "uid": "",
   "code_ref_labels": [
+   "com.mi.android.globallauncher",
+   "com.miui.home",
+   "com.miui.notes",
    "miui-services"
   ],
-  "n_code_refs": 1,
+  "n_code_refs": 11,
   "manifest_refs": [
    "manifests/product/priv-app/MiLauncherGlobal/MiLauncherGlobal.apk.txt",
    "manifests/product/priv-app/MiuiHome/MiuiHome.apk.txt"
   ],
-  "xml_rc_refs": [
+  "tree_refs": [
+   "tree/mi_ext/product/etc/permissions/privapp-permissions-miext.xml"
+  ],
+  "xml_to_clean": [
    "tree/mi_ext/product/etc/permissions/privapp-permissions-miext.xml"
   ],
   "perm_users_kept": [
@@ -1457,6 +1642,42 @@
   ],
   "n_perm_users": 2,
   "samples": {
+   "com.mi.android.globallauncher": [
+    [
+     "com/market/sdk/EnableStateManager.java",
+     18,
+     "import com.mi.appfinder.launcher.Constant;"
+    ],
+    [
+     "com/market/sdk/utils/Client.java",
+     11,
+     "import com.mi.appfinder.launcher.Constant;"
+    ]
+   ],
+   "com.miui.home": [
+    [
+     "com/market/sdk/EnableStateManager.java",
+     18,
+     "import com.mi.appfinder.launcher.Constant;"
+    ],
+    [
+     "com/market/sdk/utils/Client.java",
+     11,
+     "import com.mi.appfinder.launcher.Constant;"
+    ]
+   ],
+   "com.miui.notes": [
+    [
+     "com/miui/notes/provider/NotesProvider.java",
+     322,
+     "if (!\"com.xiaomi.smarthome\".equals(str) && !\"com.android.itransfer\".equals(str) && !\"com.miui.cloudservice\".equals(str) && !TapShareConstant.GALLERY_P"
+    ],
+    [
+     "com/miui/todo/data/provider/TodoProvider.java",
+     165,
+     "if ((TextUtils.isEmpty(callingPackageName) || !(Intrinsics.areEqual(\"com.miui.voiceassist\", callingPackageName) || Intrinsics.areEqual(\"com.android.it"
+    ]
+   ],
    "miui-services": [
     [
      "com/android/server/am/ProcessPolicy.java",
@@ -1474,18 +1695,20 @@
   "uid": "",
   "code_ref_labels": [
    "com.android.settings",
+   "com.miui.bugreport",
    "com.miui.securitycore",
    "miui-framework",
    "miui-services"
   ],
-  "n_code_refs": 9,
+  "n_code_refs": 6,
   "manifest_refs": [
    "manifests/system_ext/priv-app/Settings/Settings.apk.txt"
   ],
-  "xml_rc_refs": [
+  "tree_refs": [
    "tree/mi_ext/product/etc/miext_removable_apk_info.xml",
    "tree/mi_ext/product/etc/cust_features/cust_features.xml"
   ],
+  "xml_to_clean": [],
   "perm_users_kept": [
    "com.android.incallui",
    "com.android.contacts",
@@ -1507,11 +1730,13 @@
      "com/android/settings/device/MiStoreUtil.java",
      42,
      "PackageInfo packageInfo = packageManager.getPackageInfo(\"com.mi.global.shop\", 0);"
-    ],
+    ]
+   ],
+   "com.miui.bugreport": [
     [
-     "com/android/settings/device/MiStoreUtil.java",
-     43,
-     "return packageInfo != null && packageInfo.versionCode >= 41010 && packageManager.getApplicationInfo(\"com.mi.global.shop\", 0).enabled;"
+     "com/xiaomi/miui/feedback/ui/util/MiStoreUtil.java",
+     44,
+     "PackageInfo packageInfo = context.getPackageManager().getPackageInfo(\"com.mi.global.shop\", 0);"
     ]
    ],
    "com.miui.securitycore": [
@@ -1528,9 +1753,9 @@
      "final String MI_GLOBAL_SHOP = \"com.mi.global.shop\";"
     ],
     [
-     "miui/content/pm/ExtraPackageManager.java",
-     102,
-     "this.ACCOUNT_WHITE_LIST = new WhiteListEntity[]{new WhiteListEntity(\"com.xiaomi.channel\", this.MITALK_SIGNATURES), new WhiteListEntity(\"com.duokan.rea"
+     "miui/securityspace/XSpaceConstant.java",
+     60,
+     "XSPACE_DEFAULT_BLACK_LIST.add(\"com.mi.global.shop\");"
     ]
    ],
    "miui-services": [
@@ -1538,11 +1763,6 @@
      "com/miui/server/EnableStateManager.java",
      399,
      "ApplicationInfo applicationInfo = packageManager.getApplicationInfo(\"com.mi.global.shop\", 0);"
-    ],
-    [
-     "com/miui/server/EnableStateManager.java",
-     405,
-     "packageManager.deletePackage(\"com.mi.global.shop\", null, 0);"
     ]
    ]
   }
@@ -1554,18 +1774,73 @@
   "signed_by": "platform",
   "uid": "",
   "code_ref_labels": [
+   "com.mi.android.globallauncher",
+   "com.miui.android.fashiongallery",
+   "com.miui.home",
+   "com.miui.notes",
    "com.miui.securitycenter",
    "miui-framework"
   ],
-  "n_code_refs": 2,
+  "n_code_refs": 15,
   "manifest_refs": [],
-  "xml_rc_refs": [
+  "tree_refs": [
    "tree/mi_ext/product/etc/cust_features/cust_features.xml",
+   "tree/mi_ext/product/etc/permissions/privapp-permissions-miext.xml"
+  ],
+  "xml_to_clean": [
    "tree/mi_ext/product/etc/permissions/privapp-permissions-miext.xml"
   ],
   "perm_users_kept": [],
   "n_perm_users": 0,
   "samples": {
+   "com.mi.android.globallauncher": [
+    [
+     "com/mi/appfinder/launcher/Constant.java",
+     12,
+     "public static final String PACKAGE_MINUSCREEN = \"com.mi.globalminusscreen\";"
+    ],
+    [
+     "com/miui/home/launcher/AssistantLauncherCallbacksWrap.java",
+     115,
+     "this.mLauncher.getContentResolver().registerContentObserver(Settings.System.getUriFor(\"com.mi.globalminusscreen.preferences.key_priority_strategy\"), f"
+    ]
+   ],
+   "com.miui.android.fashiongallery": [
+    [
+     "com/mict/instantweb/preloader/realtime/RealtimeDataLoader.java",
+     48,
+     "case \"com.mi.globalminusscreen\":"
+    ],
+    [
+     "com/miui/cw/feature/ui/home/mode/c.java",
+     31,
+     "return \"com.mi.globalminusscreen\";"
+    ]
+   ],
+   "com.miui.home": [
+    [
+     "com/mi/appfinder/launcher/Constant.java",
+     12,
+     "public static final String PACKAGE_MINUSCREEN = \"com.mi.globalminusscreen\";"
+    ],
+    [
+     "com/miui/home/launcher/AssistantLauncherCallbacksWrap.java",
+     115,
+     "this.mLauncher.getContentResolver().registerContentObserver(Settings.System.getUriFor(\"com.mi.globalminusscreen.preferences.key_priority_strategy\"), f"
+    ]
+   ],
+   "com.miui.notes": [
+    [
+     "com/miui/notes/provider/NotesProvider.java",
+     322,
+     "if (!\"com.xiaomi.smarthome\".equals(str) && !\"com.android.itransfer\".equals(str) && !\"com.miui.cloudservice\".equals(str) && !TapShareConstant.GALLERY_P"
+    ],
+    [
+     "com/miui/todo/data/provider/TodoProvider.java",
+     165,
+     "if ((TextUtils.isEmpty(callingPackageName) || !(Intrinsics.areEqual(\"com.miui.voiceassist\", callingPackageName) || Intrinsics.areEqual(\"com.android.it"
+    ]
+   ],
    "com.miui.securitycenter": [
     [
      "com/miui/securitycenter/WidgetProvider.java",
@@ -1589,28 +1864,37 @@
   "signed_by": "platform",
   "uid": "",
   "code_ref_labels": [
+   "com.android.phone",
    "com.android.settings",
    "com.android.systemui",
+   "com.mi.android.globallauncher",
+   "com.miui.audiomonitor",
    "com.miui.daemon",
+   "com.miui.home",
+   "com.miui.notes",
    "com.miui.securitycenter",
    "com.miui.securitycore",
+   "com.xiaomi.mi_connect_service",
+   "com.xiaomi.trustservice",
    "miui-framework",
    "miui-services",
-   "miui-wifi-service"
+   "miui-wifi-service",
+   "services"
   ],
-  "n_code_refs": 30,
+  "n_code_refs": 46,
   "manifest_refs": [
    "manifests/product/app/MiLinkOS3GlobalLiteV1/MiLinkOS3GlobalLiteV1.apk.txt",
    "manifests/product/app/MiTrustService/MiTrustService.apk.txt",
    "manifests/product/app/MIUISystemUIPlugin/MIUISystemUIPlugin.apk.txt",
    "manifests/system/system/priv-app/Telecom/Telecom.apk.txt"
   ],
-  "xml_rc_refs": [
+  "tree_refs": [
    "tree/mi_ext/product/etc/cust_features/cust_features.xml",
    "tree/odm/etc/camera/cameraopt.json",
    "tree/odm/etc/camera/cameraopt_reclaim.json",
    "tree/system_ext/etc/perf_pkgconfig.xml"
   ],
+  "xml_to_clean": [],
   "perm_users_kept": [
    "miui.systemui.plugin",
    "com.miui.notes",
@@ -1622,6 +1906,18 @@
   ],
   "n_perm_users": 7,
   "samples": {
+   "com.android.phone": [
+    [
+     "com/android/services/telephony/relay/phonecall/PadContinuityController.java",
+     536,
+     "intentFilter.addAction(\"com.milink.service.connectivity.CONNECTION_SERVICE_CHANGED_ON\");"
+    ],
+    [
+     "com/android/services/telephony/relay/phonecall/PhoneContinuityController.java",
+     992,
+     "intentFilter.addAction(\"com.milink.service.connectivity.RELAY_CALL_STATE_CHANGED_ON\");"
+    ]
+   ],
    "com.android.settings": [
     [
      "com/android/settings/MiuiUtils.java",
@@ -1646,6 +1942,30 @@
      "if (Intrinsics.areEqual(encodedSchemeSpecificPart, \"com.milink.service\") || Intrinsics.areEqual(encodedSchemeSpecificPart, \"miui.systemui.plugin\")) {"
     ]
    ],
+   "com.mi.android.globallauncher": [
+    [
+     "com/android/systemui/shared/recents/model/Task.java",
+     113,
+     "public static final ComponentName VT_CAMERA_COMPONENT_NAME = new ComponentName(\"com.milink.service\", \"com.xiaomi.vtcamera.activities.CameraServerActiv"
+    ],
+    [
+     "com/android/systemui/shared/recents/utilities/WorldCirculate.java",
+     122,
+     "intent.setAction(\"com.milink.service.circulate\");"
+    ]
+   ],
+   "com.miui.audiomonitor": [
+    [
+     "com/xiaomi/dist/hardware/kit/DistributedHardwareClientImpl.java",
+     400,
+     "Bundle bundle = context.getPackageManager().getApplicationInfo(\"com.milink.service\", PackageManager.ApplicationInfoFlags.of(128L)).metaData;"
+    ],
+    [
+     "com/xiaomi/miplay/mediacastio/common/MiPlayCastOption.java",
+     20,
+     "public static String BINDER_SERVICE_PACKAGE_NAME = \"com.milink.service\";"
+    ]
+   ],
    "com.miui.daemon": [
     [
      "com/miui/daemon/mqsas/event/NativeExceptionEventHandler.java",
@@ -1656,30 +1976,6 @@
      "com/miui/daemon/mqsas/event/OOMEventManager.java",
      41,
      "public static String[] SUPPORTED_SYSTEM_PROCCESS = {\"com.android.systemui\", \"system_server\", \"com.android.settings\", \"com.miui.daemon\", \"com.cdgdemo.o"
-    ]
-   ],
-   "com.miui.securitycenter": [
-    [
-     "com/facebook/ads/internal/dynamicloading/DexLoadErrorReporter.java",
-     11,
-     "import com.milink.service.api.BuildConfig;"
-    ],
-    [
-     "com/milink/api/v1/MilinkClientManager.java",
-     115,
-     "intent.setPackage(\"com.milink.service\");"
-    ]
-   ],
-   "com.miui.securitycore": [
-    [
-     "com/miui/freeform/settings/FreeformGuideSettings.java",
-     49,
-     "public final Uri f2760x0 = Uri.parse(\"content://com.milink.service.circulate\");"
-    ],
-    [
-     "com/miui/freeform/settings/FreeformGuideSettings.java",
-     50,
-     "public final ComponentName y0 = new ComponentName(\"com.milink.service\", \"com.miui.circulate.world.AppCirculateActivity\");"
     ]
    ]
   }
@@ -1692,22 +1988,38 @@
   "uid": "",
   "code_ref_labels": [
    "NetworkBoost",
+   "com.android.deskclock",
    "com.android.htmlviewer",
+   "com.android.intentresolver",
+   "com.android.phone",
    "com.android.settings",
    "com.android.systemui",
+   "com.android.updater",
+   "com.lbe.security.miui",
+   "com.mi.android.globallauncher",
+   "com.milink.service",
+   "com.miui.android.fashiongallery",
+   "com.miui.bugreport",
    "com.miui.daemon",
+   "com.miui.home",
    "com.miui.misightservice",
+   "com.miui.notes",
+   "com.miui.notification",
    "com.miui.powerkeeper",
+   "com.miui.screenshot",
    "com.miui.securityadd",
    "com.miui.securitycenter",
    "com.miui.securitycore",
    "com.qualcomm.location",
+   "com.xiaomi.cameramind",
    "com.xiaomi.hypercomm",
+   "com.xiaomi.mi_connect_service",
    "miui-framework",
    "miui-services",
-   "miui-wifi-service"
+   "miui-wifi-service",
+   "services"
   ],
-  "n_code_refs": 59,
+  "n_code_refs": 112,
   "manifest_refs": [
    "manifests/product/priv-app/MIUISecurityCenterGlobal/MIUISecurityCenterGlobal.apk.txt",
    "manifests/system_ext/app/CameraMind/CameraMind.apk.txt",
@@ -1716,10 +2028,11 @@
    "manifests/system_ext/framework/framework-ext-res/framework-ext-res.apk.txt",
    "manifests/system_ext/priv-app/TouchService/TouchService.apk.txt"
   ],
-  "xml_rc_refs": [
+  "tree_refs": [
    "tree/mi_ext/product/etc/cust_features/cust_features.xml",
    "tree/odm/etc/camera/cameraopt.json"
   ],
+  "xml_to_clean": [],
   "perm_users_kept": [
    "com.xiaomi.cameramind",
    "com.miui.misightservice",
@@ -1741,6 +2054,18 @@
      "intent.setPackage(\"com.miui.analytics\");"
     ]
    ],
+   "com.android.deskclock": [
+    [
+     "com/miui/analytics/ITrack.java",
+     1,
+     "package com.miui.analytics;"
+    ],
+    [
+     "com/xiaomi/onetrack/api/a.java",
+     17,
+     "private static final String d = \"content://com.miui.analytics.OneTrackProvider/traceId\";"
+    ]
+   ],
    "com.android.htmlviewer": [
     [
      "com/miui/analytics/ITrack.java",
@@ -1748,9 +2073,33 @@
      "package com.miui.analytics;"
     ],
     [
+     "com/xiaomi/onetrack/api/a.java",
+     18,
+     "private static final String d = \"content://com.miui.analytics.OneTrackProvider/traceId\";"
+    ]
+   ],
+   "com.android.intentresolver": [
+    [
      "com/miui/analytics/ITrack.java",
-     13,
-     "private static final String DESCRIPTOR = \"com.miui.analytics.ITrack\";"
+     1,
+     "package com.miui.analytics;"
+    ],
+    [
+     "com/xiaomi/onetrack/api/a.java",
+     18,
+     "private static final String d = \"content://com.miui.analytics.OneTrackProvider/traceId\";"
+    ]
+   ],
+   "com.android.phone": [
+    [
+     "com/miui/analytics/ITrack.java",
+     1,
+     "package com.miui.analytics;"
+    ],
+    [
+     "com/ot/pubsub/g/b.java",
+     14,
+     "private static final String b = \"content://com.miui.analytics.OneTrackProvider/insId\";"
     ]
    ],
    "com.android.settings": [
@@ -1760,33 +2109,9 @@
      "intent.setPackage(\"com.miui.analytics\");"
     ],
     [
-     "com/android/settings/OneTrackManager.java",
-     50,
+     "com/android/settings/aon/AONOneTrackHelper.java",
+     29,
      "intent.setPackage(\"com.miui.analytics\");"
-    ]
-   ],
-   "com.android.systemui": [
-    [
-     "com/android/wm/shell/multitasking/common/analytics/MultiTaskingTrackManager.java",
-     14,
-     "import com.miui.analytics.ITrackBinder;"
-    ],
-    [
-     "com/android/wm/shell/multitasking/common/analytics/MultiTaskingTrackManager.java",
-     20,
-     "private static final String SERVER_CLASS_NAME = \"com.miui.analytics.onetrack.TrackService\";"
-    ]
-   ],
-   "com.miui.daemon": [
-    [
-     "com/miui/analytics/ITrack.java",
-     1,
-     "package com.miui.analytics;"
-    ],
-    [
-     "com/miui/analytics/ITrack.java",
-     25,
-     "@Override // com.miui.analytics.ITrack"
     ]
    ]
   }
@@ -1801,17 +2126,24 @@
    "com.android.provision",
    "com.android.settings",
    "com.android.systemui",
+   "com.mi.android.globallauncher",
+   "com.miui.bugreport",
+   "com.miui.home",
+   "com.miui.notification",
    "com.miui.securitycenter",
    "com.miui.securitycore"
   ],
-  "n_code_refs": 16,
+  "n_code_refs": 21,
   "manifest_refs": [
    "manifests/product/app/MIUIThemeManagerGlobal/MIUIThemeManagerGlobal.apk.txt",
    "manifests/product/data-app/MiGalleryLockScreenGlobalOs3/MiGalleryLockScreenGlobalOs3.apk.txt",
    "manifests/system_ext/priv-app/Provision/Provision.apk.txt"
   ],
-  "xml_rc_refs": [
+  "tree_refs": [
    "tree/product/etc/removable_apk_info.xml",
+   "tree/product/pangu/system/etc/permissions/signature-permission-pangu.xml"
+  ],
+  "xml_to_clean": [
    "tree/product/pangu/system/etc/permissions/signature-permission-pangu.xml"
   ],
   "perm_users_kept": [],
@@ -1853,23 +2185,35 @@
      "str2.equals(\"com.miui.android.fashiongallery.lockscreen_magazine_provider\");"
     ]
    ],
-   "com.miui.securitycenter": [
+   "com.mi.android.globallauncher": [
     [
-     "com/miui/appmanager/fragment/ManageFragment.java",
-     1641,
-     "if (z11 && \"com.miui.android.fashiongallery\".equals(str)) {"
+     "com/miui/home/launcher/WallpaperUtils.java",
+     87,
+     "String str = Build.IS_INTERNATIONAL_BUILD ? \"com.miui.android.fashiongallery.lockscreen_magazine_provider\" : \"com.xiaomi.tv.gallerylockscreen.lockscre"
     ],
     [
-     "com/miui/powercenter/legacypowerrank/PowerDetailActivity.java",
-     483,
-     "return (z10 && (\"com.facemoji.lite.xiaomi\".equals(strArr[0]) || \"com.kikaoem.xiaomi.qisiemoji.inputmethod\".equals(this.f25663e[0]) || \"com.preff.kb.xm"
+     "com/miui/home/model/core/LauncherProvider.java",
+     4557,
+     "DEFAULT_LOCK_WALLPAPER_PROVIDER_PKG = Build.IS_INTERNATIONAL_BUILD ? \"com.miui.android.fashiongallery\" : \"com.mfashiongallery.emag\";"
     ]
    ],
-   "com.miui.securitycore": [
+   "com.miui.bugreport": [
     [
-     "u5/m.java",
-     75,
-     "androidx.activity.d.u(arrayList2, \"cn.wps.xiaomi.abroad.lite\", \"com.mi.globalbrowser\", \"com.miui.android.fashiongallery\", \"com.xiaomi.calendar\");"
+     "com/xiaomi/push/service/as.java",
+     43,
+     "add(\"com.miui.android.fashiongallery\");"
+    ]
+   ],
+   "com.miui.home": [
+    [
+     "com/miui/home/launcher/WallpaperUtils.java",
+     87,
+     "String str = Build.IS_INTERNATIONAL_BUILD ? \"com.miui.android.fashiongallery.lockscreen_magazine_provider\" : \"com.xiaomi.tv.gallerylockscreen.lockscre"
+    ],
+    [
+     "com/miui/home/model/core/LauncherProvider.java",
+     4557,
+     "DEFAULT_LOCK_WALLPAPER_PROVIDER_PKG = Build.IS_INTERNATIONAL_BUILD ? \"com.miui.android.fashiongallery\" : \"com.mfashiongallery.emag\";"
     ]
    ]
   }
@@ -1881,6 +2225,7 @@
   "signed_by": "platform",
   "uid": "android.uid.system",
   "code_ref_labels": [
+   "com.android.phone",
    "com.android.settings",
    "com.miui.securitycenter",
    "miui-framework",
@@ -1892,7 +2237,8 @@
    "manifests/system/system/priv-app/TeleService/TeleService.apk.txt",
    "manifests/system_ext/app/MiuiAudioMonitor/MiuiAudioMonitor.apk.txt"
   ],
-  "xml_rc_refs": [],
+  "tree_refs": [],
+  "xml_to_clean": [],
   "perm_users_kept": [
    "com.android.incallui",
    "com.miui.accessibility",
@@ -1900,12 +2246,19 @@
   ],
   "n_perm_users": 3,
   "samples": {
-   "com.android.settings": [
+   "com.android.phone": [
     [
-     "com/android/settings/lab/MiuiVoipAssistantController.java",
-     30,
-     "intent.setComponent(new ComponentName(\"com.miui.audiomonitor\", \"com.miui.audiomonitor.VoipAssistantActivity\"));"
+     "com/android/phone/ntn/NtnAudioServiceManager.java",
+     78,
+     "Intent intent = new Intent(\"com.miui.audiomonitor.csaudio.STARNET54\");"
     ],
+    [
+     "com/android/services/telephony/relay/phonecall/RelayUtils.java",
+     69,
+     "public static final String AUDIO_PACKAGE_NAME = \"com.miui.audiomonitor\";"
+    ]
+   ],
+   "com.android.settings": [
     [
      "com/android/settings/lab/MiuiVoipAssistantController.java",
      30,
@@ -1917,11 +2270,6 @@
      "J2/g.java",
      36,
      "private static final String f2211j = \"com.miui.audiomonitor\";"
-    ],
-    [
-     "J2/g.java",
-     39,
-     "private static final String f2212k = \"com.miui.audiomonitor.VoipRecordSettingsActivity\";"
     ]
    ],
    "miui-framework": [
@@ -1932,11 +2280,6 @@
     ]
    ],
    "miui-services": [
-    [
-     "com/android/server/audio/AudioServiceStubImpl.java",
-     3140,
-     "intent.setComponent(new ComponentName(\"com.miui.audiomonitor\", \"com.miui.audiomonitor.MiuiCameraBTRecordService\"));"
-    ],
     [
      "com/android/server/audio/AudioServiceStubImpl.java",
      3140,
@@ -1952,18 +2295,27 @@
   "signed_by": "platform",
   "uid": "android.uid.backup",
   "code_ref_labels": [
+   "com.android.deskclock",
    "com.android.settings",
+   "com.mi.android.globallauncher",
+   "com.miui.home",
+   "com.miui.notes",
    "com.miui.powerkeeper",
    "com.miui.securitycenter",
+   "com.xiaomi.micloud.sdk",
    "miui-framework",
    "miui-services"
   ],
-  "n_code_refs": 15,
+  "n_code_refs": 22,
   "manifest_refs": [
    "manifests/system_ext/priv-app/Settings/Settings.apk.txt"
   ],
-  "xml_rc_refs": [
+  "tree_refs": [
    "tree/mi_ext/product/etc/cust_features/cust_features.xml",
+   "tree/product/etc/permissions/privapp-permissions-product.xml",
+   "tree/system/system/etc/permissions/privapp-permissions-miui-system.xml"
+  ],
+  "xml_to_clean": [
    "tree/product/etc/permissions/privapp-permissions-product.xml",
    "tree/system/system/etc/permissions/privapp-permissions-miui-system.xml"
   ],
@@ -1972,6 +2324,13 @@
   ],
   "n_perm_users": 1,
   "samples": {
+   "com.android.deskclock": [
+    [
+     "com/xiaomi/micloudsdk/utils/MiCloudRuntimeConstants.java",
+     14,
+     "public static final String CLOUD_APP_PROVIDER = \"com.miui.backup.cloud.CloudAppProvider\";"
+    ]
+   ],
    "com.android.settings": [
     [
      "com/android/settings/AccessControlSetApp.java",
@@ -1984,6 +2343,37 @@
      "if (\"com.miui.backup\".equals(it.next().processName)) {"
     ]
    ],
+   "com.mi.android.globallauncher": [
+    [
+     "com/miui/home/launcher/ApplicationsMessage.java",
+     242,
+     "hashSet.add(\"com.miui.backup\");"
+    ],
+    [
+     "com/miui/home/launcher/ShortcutInfo.java",
+     904,
+     "if (this.mShortcutIconView != null && !\"com.miui.backup:drawable/in_progress\".equals(this.mTextBg)) {"
+    ]
+   ],
+   "com.miui.home": [
+    [
+     "com/miui/home/launcher/ApplicationsMessage.java",
+     242,
+     "hashSet.add(\"com.miui.backup\");"
+    ],
+    [
+     "com/miui/home/launcher/ShortcutInfo.java",
+     903,
+     "if (this.mShortcutIconView != null && !\"com.miui.backup:drawable/in_progress\".equals(this.mTextBg)) {"
+    ]
+   ],
+   "com.miui.notes": [
+    [
+     "miui/cloud/CloudSyncUtils.java",
+     37,
+     "public static final String CLOUD_APP_AUTHORITY = \"com.miui.backup.cloud.CloudAppProvider\";"
+    ]
+   ],
    "com.miui.powerkeeper": [
     [
      "com/miui/powerkeeper/statemachine/PadSleepModeController.java",
@@ -1991,40 +2381,9 @@
      "if (runningServiceInfo.service.getClassName().equals(\"com.miui.backup.service.TransFileService\") && runningServiceInfo.service.getPackageName().equals"
     ],
     [
-     "com/miui/powerkeeper/statemachine/PadSleepModeController.java",
-     2063,
+     "com/miui/powerkeeper/statemachine/PhoneSleepModeController.java",
+     1934,
      "if (runningServiceInfo.service.getClassName().equals(\"com.miui.backup.service.TransFileService\") && runningServiceInfo.service.getPackageName().equals"
-    ]
-   ],
-   "com.miui.securitycenter": [
-    [
-     "miui/cloud/CloudSyncUtils.java",
-     36,
-     "public static final String CLOUD_APP_AUTHORITY = \"com.miui.backup.cloud.CloudAppProvider\";"
-    ]
-   ],
-   "miui-framework": [
-    [
-     "android/app/AppOpsManagerInjector.java",
-     49,
-     "sAutoStartRestrictions.add(\"com.miui.backup\");"
-    ],
-    [
-     "miui/app/backup/BackupManager.java",
-     15,
-     "import com.miui.backup.BackupManagerStub;"
-    ]
-   ],
-   "miui-services": [
-    [
-     "com/android/server/MiuiRestoreManagerService.java",
-     52,
-     "private static final String PACKAGE_BACKUP = \"com.miui.backup\";"
-    ],
-    [
-     "com/android/server/pm/MiuiDefaultPermissionGrantPolicy.java",
-     50,
-     "private static final String[] MIUI_GLOBAL_APPS = {\"co.sitic.pp\", \"com.miui.backup\", \"com.xiaomi.finddevice\"};"
     ]
    ]
   }
@@ -2036,17 +2395,28 @@
   "signed_by": "platform",
   "uid": "android.uid.system",
   "code_ref_labels": [
+   "com.android.deskclock",
    "com.android.settings",
    "com.android.systemui",
+   "com.android.updater",
+   "com.mi.android.globallauncher",
+   "com.milink.service",
    "com.miui.daemon",
+   "com.miui.home",
    "com.miui.misightservice",
+   "com.miui.notes",
+   "com.miui.notification",
+   "com.miui.screenrecorder",
+   "com.miui.screenshot",
    "com.miui.securitycore",
    "com.miui.vsimcore",
+   "com.xiaomi.cameramind",
+   "com.xiaomi.mi_connect_service",
    "miui-framework",
    "miui-services",
    "miui-wifi-service"
   ],
-  "n_code_refs": 25,
+  "n_code_refs": 46,
   "manifest_refs": [
    "manifests/mi_ext/product/priv-app/MIUIContactsTGlobal/MIUIContactsTGlobal.apk.txt",
    "manifests/product/app/MiBugReportOS3Global/MiBugReportOS3Global.apk.txt",
@@ -2055,7 +2425,8 @@
    "manifests/product/app/MIUIScreenshot/MIUIScreenshot.apk.txt",
    "manifests/product/app/MIUISystemUIPlugin/MIUISystemUIPlugin.apk.txt"
   ],
-  "xml_rc_refs": [],
+  "tree_refs": [],
+  "xml_to_clean": [],
   "perm_users_kept": [
    "com.android.contacts",
    "com.miui.notification",
@@ -2072,6 +2443,13 @@
   ],
   "n_perm_users": 21,
   "samples": {
+   "com.android.deskclock": [
+    [
+     "com/miui/bugreport/logprovider/DumpLogProvider.java",
+     1,
+     "package com.miui.bugreport.logprovider;"
+    ]
+   ],
    "com.android.settings": [
     [
      "com/android/settings/privacy/PrivacyRevocationSettings.java",
@@ -2091,40 +2469,30 @@
      "package com.miui.bugreport.logprovider;"
     ]
    ],
-   "com.miui.daemon": [
+   "com.android.updater": [
     [
-     "com/miui/daemon/mqsas/utils/Utils.java",
-     1924,
-     "intent.setAction(\"com.miui.bugreport.intent.ACTION_DUMP_CACHED_LOG\");"
-    ],
-    [
-     "com/miui/daemon/performance/BugReportReceiver.java",
-     27,
-     "intent2.setPackage(\"com.miui.bugreport\");"
-    ]
-   ],
-   "com.miui.misightservice": [
-    [
-     "com/miui/bugreport/service/DFSMessage.java",
+     "com/miui/bugreport/logprovider/DumpLogProvider.java",
      1,
-     "package com.miui.bugreport.service;"
-    ],
-    [
-     "d1/a.java",
-     10,
-     "import com.miui.bugreport.service.DFSMessage;"
+     "package com.miui.bugreport.logprovider;"
     ]
    ],
-   "com.miui.securitycore": [
+   "com.mi.android.globallauncher": [
     [
      "com/miui/bugreport/logprovider/DumpLogProvider.java",
      1,
      "package com.miui.bugreport.logprovider;"
     ],
     [
+     "com/miui/home/library/utils/PkgUtils.java",
+     176,
+     "ComponentName componentName9 = new ComponentName(\"com.miui.bugreport\", \"com.miui.feedback.HomeActivity\");"
+    ]
+   ],
+   "com.milink.service": [
+    [
      "com/miui/bugreport/logprovider/DumpLogProvider.java",
-     112,
-     "f2707b.putAll(a(getContext(), \"com.miui.bugreport.DEFAULT_LOG_DIR\"));"
+     1,
+     "package com.miui.bugreport.logprovider;"
     ]
    ]
   }
@@ -2136,6 +2504,7 @@
   "signed_by": "platform",
   "uid": "",
   "code_ref_labels": [
+   "com.android.updater",
    "com.miui.securitycenter",
    "com.miui.securitycore",
    "miui-services"
@@ -2144,12 +2513,22 @@
   "manifest_refs": [
    "manifests/product/priv-app/MIUISecurityCenterGlobal/MIUISecurityCenterGlobal.apk.txt"
   ],
-  "xml_rc_refs": [
+  "tree_refs": [
+   "tree/product/etc/permissions/privapp-permissions-product.xml"
+  ],
+  "xml_to_clean": [
    "tree/product/etc/permissions/privapp-permissions-product.xml"
   ],
   "perm_users_kept": [],
   "n_perm_users": 0,
   "samples": {
+   "com.android.updater": [
+    [
+     "p032h0/AbstractC0382e.java",
+     14,
+     "return (l.N0() && b(context, \"com.miui.cleaner\")) ? \"com.miui.cleaner\" : \"com.miui.cleanmaster\";"
+    ]
+   ],
    "com.miui.securitycenter": [
     [
      "com/miui/cleaner/ICleanerShortcut.java",
@@ -2157,9 +2536,9 @@
      "package com.miui.cleaner;"
     ],
     [
-     "com/miui/cleaner/ICleanerShortcut.java",
-     36,
-     "attachInterface(this, \"com.miui.cleaner.ICleanerShortcut\");"
+     "com/miui/cleanmaster/CleanerHandleService.java",
+     19,
+     "private com.miui.cleaner.ICleanerShortcut f18372c;"
     ]
    ],
    "com.miui.securitycore": [
@@ -2191,14 +2570,20 @@
   "uid": "",
   "code_ref_labels": [
    "com.android.provision",
+   "com.mi.android.globallauncher",
+   "com.miui.bugreport",
+   "com.miui.home",
    "com.miui.securitycenter",
    "com.miui.securitycore",
    "miui-framework",
    "miui-services"
   ],
-  "n_code_refs": 12,
+  "n_code_refs": 14,
   "manifest_refs": [],
-  "xml_rc_refs": [
+  "tree_refs": [
+   "tree/product/etc/permissions/privapp-permissions-product.xml"
+  ],
+  "xml_to_clean": [
    "tree/product/etc/permissions/privapp-permissions-product.xml"
   ],
   "perm_users_kept": [],
@@ -2216,6 +2601,27 @@
      "State className7 = State.create(\"CloudBackupState\").setPackageName(\"com.miui.cloudbackup\").setClassName(\"com.miui.cloudbackup.ui.ProvisionRestoreActiv"
     ]
    ],
+   "com.mi.android.globallauncher": [
+    [
+     "com/miui/home/launcher/progress/ApplicationProgressProcessor.java",
+     49,
+     "private static final Uri URI_CLOUD_BACKUP_INFO = Uri.parse(\"content://com.miui.cloudbackup\").buildUpon().appendPath(\"restore_app_info\").build();"
+    ]
+   ],
+   "com.miui.bugreport": [
+    [
+     "com/miui/bugreport/service/ModuleLogsHelper.java",
+     47,
+     "private static final String[] f15143a = {\"com.miui.cloudservice\", \"com.miui.cloudbackup\", \"com.miui.micloudsync\", \"com.xiaomi.account\", \"com.xiaomi.xm"
+    ]
+   ],
+   "com.miui.home": [
+    [
+     "com/miui/home/launcher/progress/ApplicationProgressProcessor.java",
+     49,
+     "private static final Uri URI_CLOUD_BACKUP_INFO = Uri.parse(\"content://com.miui.cloudbackup\").buildUpon().appendPath(\"restore_app_info\").build();"
+    ]
+   ],
    "com.miui.securitycenter": [
     [
      "com/miui/appmanager/AppManageUtils.java",
@@ -2229,30 +2635,6 @@
      34,
      "d.u(arrayList, \"com.xiaomi.midrop\", \"com.miui.huanji\", \"com.miui.cloudbackup\", \"com.miui.cloudservice\");"
     ]
-   ],
-   "miui-framework": [
-    [
-     "android/app/AppOpsManagerInjector.java",
-     85,
-     "sAllowAutoStartPkgs.add(\"com.miui.cloudbackup\");"
-    ],
-    [
-     "miui/content/pm/ExtraPackageManager.java",
-     31,
-     "public static final String[] MIUI_SYSTEM_APPS = {\"com.android.bips\", \"com.android.fileexplorer\", \"com.android.calendar\", \"com.android.camera\", MiuiCon"
-    ]
-   ],
-   "miui-services": [
-    [
-     "com/android/server/MiuiRestoreManagerService.java",
-     53,
-     "private static final String PACKAGE_CLOUD_BACKUP = \"com.miui.cloudbackup\";"
-    ],
-    [
-     "com/android/server/pm/PackageManagerServiceImpl.java",
-     367,
-     "sSilentlyUninstallPackages.add(\"com.miui.cloudbackup\");"
-    ]
    ]
   }
  },
@@ -2263,16 +2645,20 @@
   "signed_by": "platform",
   "uid": "com.miui.cloudservice",
   "code_ref_labels": [
+   "com.android.phone",
    "com.android.provision",
    "com.android.settings",
+   "com.android.updater",
+   "com.miui.notes",
    "com.miui.securitycenter",
    "com.miui.securitycore",
-   "miui-framework",
+   "com.xiaomi.micloud.sdk",
    "miui-services"
   ],
   "n_code_refs": 15,
   "manifest_refs": [],
-  "xml_rc_refs": [],
+  "tree_refs": [],
+  "xml_to_clean": [],
   "perm_users_kept": [
    "com.android.mms",
    "com.miui.notes",
@@ -2283,59 +2669,56 @@
   ],
   "n_perm_users": 6,
   "samples": {
+   "com.android.phone": [
+    [
+     "miui/cloud/util/SyncStateChangedHelper.java",
+     22,
+     "public static final String SYNC_PROVIDER_AUTHORITY = \"com.miui.cloudservice.SyncSettingStatusProvider\";"
+    ]
+   ],
    "com.android.provision": [
     [
      "com/android/provision/CloudBackupConfigHelper.java",
      16,
      "private static final String AUTHORITY = \"com.miui.micloud\";"
-    ],
-    [
-     "com/android/provision/CloudBackupConfigHelper.java",
-     29,
-     "Uri uri = Uri.parse(\"content://com.miui.micloud\");"
     ]
    ],
    "com.android.settings": [
     [
-     "com/android/settings/utils/CloudServiceLockScreenManager.java",
-     11,
-     "import com.miui.micloudlockscreen.ILockScreenUpdate;"
+     "miui/cloud/sync/MiCloudStatusInfo.java",
+     130,
+     "Cursor cursorQuery = context.getContentResolver().query(Uri.parse(\"content://com.miui.micloud/status_info\"), null, null, null, null);"
     ],
     [
-     "com/android/settings/utils/CloudServiceLockScreenManager.java",
-     12,
-     "import com.miui.micloudlockscreen.IRequestSecretPinCallback;"
+     "miui/cloud/util/SyncStateChangedHelper.java",
+     23,
+     "public static final String SYNC_PROVIDER_AUTHORITY = \"com.miui.cloudservice.SyncSettingStatusProvider\";"
+    ]
+   ],
+   "com.android.updater": [
+    [
+     "Y/l.java",
+     139,
+     "Uri uri2 = Uri.parse(\"content://com.miui.micloud\");"
+    ]
+   ],
+   "com.miui.notes": [
+    [
+     "com/xiaomi/micloudsdk/sync/MiCloudStatConstantsV2.java",
+     22,
+     "public static final String STAT_PROVIDER_AUTHORITY = \"com.miui.cloudservice.StatProvider\";"
+    ],
+    [
+     "com/xiaomi/micloudsdk/sync/utils/LegacySyncRecordUtils.java",
+     23,
+     "private static final Uri SYNC_RESULT_URI = Uri.parse(\"content://com.miui.micloud/sync_result\");"
     ]
    ],
    "com.miui.securitycenter": [
     [
-     "com/miui/securityadd/input/InputProvider.java",
-     166,
-     "if (TextUtils.equals(getCallingPackage(), \"com.miui.micloudsync\") || i.K(str, context, this)) {"
-    ],
-    [
-     "com/miui/securityadd/input/InputProvider.java",
-     178,
-     "if (TextUtils.equals(getCallingPackage(), \"com.miui.micloudsync\") || i.K(str, context, this)) {"
-    ]
-   ],
-   "com.miui.securitycore": [
-    [
-     "o4/a.java",
-     36,
-     "arrayList.add(\"com.miui.micloud.sdk\");"
-    ],
-    [
-     "o4/a.java",
-     37,
-     "arrayList.add(\"com.miui.micloudsync\");"
-    ]
-   ],
-   "miui-framework": [
-    [
-     "android/app/AppOpsManagerInjector.java",
-     146,
-     "sAllowAutoStartPkgs.add(\"com.miui.micloudsync\");"
+     "miui/cloud/sync/MiCloudStatusInfo.java",
+     131,
+     "Cursor cursorQuery = context.getContentResolver().query(Uri.parse(\"content://com.miui.micloud/status_info\"), null, null, null, null);"
     ]
    ]
   }
@@ -2347,23 +2730,60 @@
   "signed_by": "platform",
   "uid": "",
   "code_ref_labels": [
+   "com.mi.android.globallauncher",
+   "com.miui.bugreport",
+   "com.miui.home",
    "com.miui.securityadd",
    "com.miui.securitycenter",
    "com.miui.securitycore",
    "miui-framework",
    "miui-services"
   ],
-  "n_code_refs": 11,
+  "n_code_refs": 16,
   "manifest_refs": [],
-  "xml_rc_refs": [
+  "tree_refs": [
    "tree/mi_ext/product/etc/miext_removable_apk_info.xml",
    "tree/mi_ext/system/etc/permissions/signature-permission-miext.xml",
    "tree/product/etc/device_features/blaze.xml",
    "tree/product/etc/device_features/flame.xml"
   ],
+  "xml_to_clean": [
+   "tree/mi_ext/system/etc/permissions/signature-permission-miext.xml"
+  ],
   "perm_users_kept": [],
   "n_perm_users": 0,
   "samples": {
+   "com.mi.android.globallauncher": [
+    [
+     "com/miui/home/model/core/upgradelayout/UpgradeLayoutItemFactory.java",
+     15,
+     "private static String[] favoriteClassNameList = {\"com.xiaomi.shop.activity.MainTabActivity\", \"com.miui.video.HomeActivity\", \"com.xiaomi.gamecenter.ui."
+    ],
+    [
+     "com/miui/home/settings/preInstall/UninstallAppUtils.java",
+     20,
+     "private static final String[] CORE_UNINSTALLED_SYSTEM_APP = {\"com.xiaomi.scanner\", \"com.miui.weather2\", \"com.miui.notes\", \"com.miui.compass\", \"com.miu"
+    ]
+   ],
+   "com.miui.bugreport": [
+    [
+     "com/xiaomi/miui/feedback/ui/util/ModuleHelper.java",
+     111,
+     "f18153c = new String[]{\"com.android.bluetooth\", \"com.android.quicksearchbox\", \"com.miui.gallery\", \"com.miui.player\", \"com.android.thememanager\", \"com."
+    ]
+   ],
+   "com.miui.home": [
+    [
+     "com/miui/home/model/core/upgradelayout/UpgradeLayoutItemFactory.java",
+     15,
+     "private static String[] favoriteClassNameList = {\"com.xiaomi.shop.activity.MainTabActivity\", \"com.miui.video.HomeActivity\", \"com.xiaomi.gamecenter.ui."
+    ],
+    [
+     "com/miui/home/settings/preInstall/UninstallAppUtils.java",
+     20,
+     "private static final String[] CORE_UNINSTALLED_SYSTEM_APP = {\"com.xiaomi.scanner\", \"com.miui.weather2\", \"com.miui.notes\", \"com.miui.compass\", \"com.miu"
+    ]
+   ],
    "com.miui.securityadd": [
     [
      "com/miui/superpower/AppSelectActivity.java",
@@ -2394,25 +2814,6 @@
      64,
      "androidx.activity.d.u(arrayList2, \"com.android.email\", \"com.miui.compass\", \"com.miui.calculator\", \"com.miui.weather2\");"
     ]
-   ],
-   "miui-framework": [
-    [
-     "android/app/AppOpsManagerInjector.java",
-     45,
-     "sAutoStartRestrictions.add(\"com.miui.compass\");"
-    ],
-    [
-     "com/android/internal/os/AnrEnhanceImpl.java",
-     50,
-     "private static List<String> WHITE_LIST = new ArrayList(Arrays.asList(\"com.miui.screenrecorder\", \"com.miui.fm\", \"com.xiaomi.vipaccount\", \"com.miui.them"
-    ]
-   ],
-   "miui-services": [
-    [
-     "com/android/server/wm/PreStartingManager.java",
-     302,
-     "USE_BLACK_COLOR_FIRST_STARTUP.add(\"com.miui.compass\");"
-    ]
    ]
   }
  },
@@ -2425,17 +2826,22 @@
   "code_ref_labels": [
    "com.android.provision",
    "com.android.settings",
+   "com.mi.android.globallauncher",
+   "com.miui.bugreport",
+   "com.miui.home",
    "com.miui.securitycenter",
+   "com.xiaomi.cameramind",
    "miui-framework",
    "miui-services"
   ],
-  "n_code_refs": 11,
+  "n_code_refs": 19,
   "manifest_refs": [
    "manifests/system_ext/app/MiuiDaemon/MiuiDaemon.apk.txt"
   ],
-  "xml_rc_refs": [
+  "tree_refs": [
    "tree/odm/etc/camera/cameraopt.json"
   ],
+  "xml_to_clean": [],
   "perm_users_kept": [],
   "n_perm_users": 0,
   "samples": {
@@ -2453,35 +2859,42 @@
      "private static final String[] PACKAGE_ARRAY = {CalendarSyncInfoProvider.AUTHORITY, \"com.xiaomi.calendar\", \"com.miui.videoplayer\", \"com.android.updater"
     ]
    ],
+   "com.mi.android.globallauncher": [
+    [
+     "com/miui/home/launcher/gadget/ClearButton.java",
+     15,
+     "import com.miui.daemon.performance.PerfShielderManager;"
+    ],
+    [
+     "com/miui/home/launcher/overlay/OverlayLauncherClient.java",
+     3,
+     "import com.miui.daemon.performance.PerfShielderManager;"
+    ]
+   ],
+   "com.miui.bugreport": [
+    [
+     "com/miui/bugreport/service/ModuleLogsHelper.java",
+     50,
+     "private static final String[] f15144b = {\"com.miui.daemon\"};"
+    ]
+   ],
+   "com.miui.home": [
+    [
+     "com/miui/home/launcher/gadget/ClearButton.java",
+     15,
+     "import com.miui.daemon.performance.PerfShielderManager;"
+    ],
+    [
+     "com/miui/home/launcher/overlay/OverlayLauncherClient.java",
+     3,
+     "import com.miui.daemon.performance.PerfShielderManager;"
+    ]
+   ],
    "com.miui.securitycenter": [
     [
      "com/miui/common/utils/C3085a0.java",
      17,
      "Object objH = Y7.e.h(Class.forName(\"com.miui.daemon.performance.PerfShielderManager\"), \"getFreeMemory\", null, new Object[0]);"
-    ]
-   ],
-   "miui-framework": [
-    [
-     "android/app/ArtMetricsReportImpl.java",
-     14,
-     "import com.miui.daemon.performance.PerfShielderManager;"
-    ],
-    [
-     "android/content/pm/PackageParserImpl.java",
-     44,
-     "sMiuiPersistentEnableList.add(\"com.miui.daemon\");"
-    ]
-   ],
-   "miui-services": [
-    [
-     "com/android/server/am/AppProfilerImpl.java",
-     31,
-     "import com.miui.daemon.performance.PerfShielderManager;"
-    ],
-    [
-     "com/android/server/am/MiProcessTracker.java",
-     13,
-     "import com.miui.daemon.performance.PerfShielderManager;"
     ]
    ]
   }
@@ -2497,7 +2910,10 @@
   ],
   "n_code_refs": 1,
   "manifest_refs": [],
-  "xml_rc_refs": [
+  "tree_refs": [
+   "tree/product/etc/permissions/privapp-permissions-product.xml"
+  ],
+  "xml_to_clean": [
    "tree/product/etc/permissions/privapp-permissions-product.xml"
   ],
   "perm_users_kept": [],
@@ -2519,23 +2935,58 @@
   "signed_by": "platform",
   "uid": "",
   "code_ref_labels": [
+   "com.mi.android.globallauncher",
+   "com.miui.bugreport",
+   "com.miui.home",
    "com.miui.securitycenter",
    "com.miui.securitycore",
    "miui-framework",
    "miui-services"
   ],
-  "n_code_refs": 12,
+  "n_code_refs": 17,
   "manifest_refs": [],
-  "xml_rc_refs": [],
+  "tree_refs": [],
+  "xml_to_clean": [],
   "perm_users_kept": [],
   "n_perm_users": 0,
   "samples": {
-   "com.miui.securitycenter": [
+   "com.mi.android.globallauncher": [
     [
-     "com/miui/permission/PermissionManager.java",
-     282,
-     "arrayList3.add(\"com.miui.fmservice\");"
+     "com/android/systemui/shared/recents/system/ProcessManagerWrapper.java",
+     24,
+     "sRelatedPkgMap.put(\"com.miui.fm\", arrayList);"
     ],
+    [
+     "com/miui/home/model/core/LauncherProvider.java",
+     2116,
+     "upgradeComponentName(sQLiteDatabase, new ComponentName(\"com.miui.fmradio\", \"com.miui.fmradio.FmRadioActivity\"), new ComponentName(PackageResourceUtils"
+    ]
+   ],
+   "com.miui.bugreport": [
+    [
+     "com/xiaomi/miui/feedback/ui/util/ModuleHelper.java",
+     111,
+     "f18153c = new String[]{\"com.android.bluetooth\", \"com.android.quicksearchbox\", \"com.miui.gallery\", \"com.miui.player\", \"com.android.thememanager\", \"com."
+    ],
+    [
+     "com/xiaomi/push/service/as.java",
+     69,
+     "add(\"com.miui.fm\");"
+    ]
+   ],
+   "com.miui.home": [
+    [
+     "com/android/systemui/shared/recents/system/ProcessManagerWrapper.java",
+     24,
+     "sRelatedPkgMap.put(\"com.miui.fm\", arrayList);"
+    ],
+    [
+     "com/miui/home/model/core/LauncherProvider.java",
+     2116,
+     "upgradeComponentName(sQLiteDatabase, new ComponentName(\"com.miui.fmradio\", \"com.miui.fmradio.FmRadioActivity\"), new ComponentName(PackageResourceUtils"
+    ]
+   ],
+   "com.miui.securitycenter": [
     [
      "com/miui/securitycenter/receiver/BootReceiver.java",
      36,
@@ -2565,18 +3016,6 @@
      50,
      "private static List<String> WHITE_LIST = new ArrayList(Arrays.asList(\"com.miui.screenrecorder\", \"com.miui.fm\", \"com.xiaomi.vipaccount\", \"com.miui.them"
     ]
-   ],
-   "miui-services": [
-    [
-     "com/android/server/am/ProcessCleanerBase.java",
-     33,
-     "private static final String RADIO_PROCESS_NAME = \"com.miui.fmservice:remote\";"
-    ],
-    [
-     "com/miui/server/MiuiInitServer.java",
-     405,
-     "packageManager.deletePackage(\"com.miui.fm\", null, 0);"
-    ]
    ]
   }
  },
@@ -2586,13 +3025,61 @@
   "tier": "T1",
   "signed_by": "platform",
   "uid": "",
-  "code_ref_labels": [],
-  "n_code_refs": 0,
+  "code_ref_labels": [
+   "com.lbe.security.miui",
+   "com.mi.android.globallauncher",
+   "com.miui.home",
+   "com.miui.securitycenter",
+   "miui-services"
+  ],
+  "n_code_refs": 6,
   "manifest_refs": [],
-  "xml_rc_refs": [],
+  "tree_refs": [],
+  "xml_to_clean": [],
   "perm_users_kept": [],
   "n_perm_users": 0,
-  "samples": {}
+  "samples": {
+   "com.lbe.security.miui": [
+    [
+     "com/miui/permission/PermissionManager.java",
+     277,
+     "arrayList.add(\"com.miui.fmservice\");"
+    ]
+   ],
+   "com.mi.android.globallauncher": [
+    [
+     "com/android/systemui/shared/recents/system/ProcessManagerWrapper.java",
+     23,
+     "arrayList.add(\"com.miui.fmservice\");"
+    ]
+   ],
+   "com.miui.home": [
+    [
+     "com/android/systemui/shared/recents/system/ProcessManagerWrapper.java",
+     23,
+     "arrayList.add(\"com.miui.fmservice\");"
+    ]
+   ],
+   "com.miui.securitycenter": [
+    [
+     "com/miui/permission/PermissionManager.java",
+     282,
+     "arrayList3.add(\"com.miui.fmservice\");"
+    ]
+   ],
+   "miui-services": [
+    [
+     "com/android/server/am/ProcessCleanerBase.java",
+     33,
+     "private static final String RADIO_PROCESS_NAME = \"com.miui.fmservice:remote\";"
+    ],
+    [
+     "com/miui/server/MiuiInitServer.java",
+     406,
+     "packageManager.deletePackage(\"com.miui.fmservice\", null, 0);"
+    ]
+   ]
+  }
  },
  {
   "target": "com.miui.gallery",
@@ -2601,18 +3088,33 @@
   "signed_by": "platform",
   "uid": "",
   "code_ref_labels": [
+   "com.android.deskclock",
    "com.android.htmlviewer",
+   "com.android.intentresolver",
+   "com.android.phone",
    "com.android.settings",
    "com.android.systemui",
+   "com.android.updater",
+   "com.lbe.security.miui",
+   "com.mi.android.globallauncher",
+   "com.milink.service",
+   "com.miui.audiomonitor",
+   "com.miui.bugreport",
    "com.miui.daemon",
+   "com.miui.home",
+   "com.miui.notes",
    "com.miui.powerkeeper",
+   "com.miui.screenrecorder",
+   "com.miui.screenshot",
    "com.miui.securityadd",
    "com.miui.securitycenter",
    "com.miui.securitycore",
+   "com.xiaomi.micloud.sdk",
+   "com.xiaomi.trustservice",
    "miui-framework",
    "miui-services"
   ],
-  "n_code_refs": 33,
+  "n_code_refs": 66,
   "manifest_refs": [
    "manifests/product/app/MIUIScreenshot/MIUIScreenshot.apk.txt",
    "manifests/product/app/MIUIThemeManagerGlobal/MIUIThemeManagerGlobal.apk.txt",
@@ -2621,13 +3123,16 @@
    "manifests/product/priv-app/MiuiCamera/MiuiCamera.apk.txt",
    "manifests/system_ext/app/MiuiPrintSpooler/MiuiPrintSpooler.apk.txt"
   ],
-  "xml_rc_refs": [
+  "tree_refs": [
    "tree/odm/etc/camera/cameraopt.json",
    "tree/odm/etc/camera/cameraopt_reclaim.json",
    "tree/product/etc/displayconfig/rhythmic_app_category_list_backup.xml",
    "tree/product/etc/permissions/privapp-permissions-product.xml",
    "tree/product/etc/precust_theme/theme/.data/meta/theme/6fd57354-7cb2-4e03-8319-d16af4860df9.mrm",
    "tree/system/system/build.prop"
+  ],
+  "xml_to_clean": [
+   "tree/product/etc/permissions/privapp-permissions-product.xml"
   ],
   "perm_users_kept": [
    "com.miui.screenshot",
@@ -2643,11 +3148,37 @@
   ],
   "n_perm_users": 10,
   "samples": {
+   "com.android.deskclock": [
+    [
+     "miuix/android/content/SystemIntent.java",
+     26,
+     "public static final String ACTION_SAVE_TO_CLOUD_GALLERY = \"com.miui.gallery.SAVE_TO_CLOUD\";"
+    ]
+   ],
    "com.android.htmlviewer": [
     [
      "miuix/android/content/SystemIntent.java",
      26,
      "public static final String ACTION_SAVE_TO_CLOUD_GALLERY = \"com.miui.gallery.SAVE_TO_CLOUD\";"
+    ]
+   ],
+   "com.android.intentresolver": [
+    [
+     "com/android/intentresolver/ChooserActivityStubImpl.java",
+     379,
+     "intent.setAction(\"com.miui.gallery.INTERACT.ACTIVITY\");"
+    ],
+    [
+     "com/android/intentresolver/HyperGeneralPolicyStubImpl.java",
+     38,
+     "return \"com.miui.gallery\".equals(this.mLaunchedFromPackage);"
+    ]
+   ],
+   "com.android.phone": [
+    [
+     "miui/cloud/sync/providers/GallerySyncInfoProvider.java",
+     8,
+     "public static final String AUTHORITY = \"com.miui.gallery.cloud.provider\";"
     ]
    ],
    "com.android.settings": [
@@ -2673,30 +3204,6 @@
      30,
      "public static final Set ACTIVITY_TRANS_WHITE_LIST = ArraysKt.toSet(new String[]{\"com.miui.gallery.activity.InternalPhotoPageActivity\", \"com.miui.galle"
     ]
-   ],
-   "com.miui.daemon": [
-    [
-     "com/miui/daemon/mqsas/event/NativeExceptionEventHandler.java",
-     89,
-     "add(\"com.miui.gallery\");"
-    ],
-    [
-     "com/miui/daemon/mqsas/event/OOMEventManager.java",
-     41,
-     "public static String[] SUPPORTED_SYSTEM_PROCCESS = {\"com.android.systemui\", \"system_server\", \"com.android.settings\", \"com.miui.daemon\", \"com.cdgdemo.o"
-    ]
-   ],
-   "com.miui.powerkeeper": [
-    [
-     "com/miui/powerkeeper/schedassi/SchedAssi.java",
-     78,
-     "if (packageNameByUid.equals(\"com.miui.gallery\")) {"
-    ],
-    [
-     "com/miui/powerkeeper/statemachine/DisplayFrameSetting.java",
-     504,
-     "this.GALLERY_PKG = \"com.miui.gallery\";"
-    ]
    ]
   }
  },
@@ -2712,9 +3219,10 @@
    "com.miui.securitycenter",
    "miui-services"
   ],
-  "n_code_refs": 9,
+  "n_code_refs": 7,
   "manifest_refs": [],
-  "xml_rc_refs": [],
+  "tree_refs": [],
+  "xml_to_clean": [],
   "perm_users_kept": [
    "com.miui.securitycenter"
   ],
@@ -2725,11 +3233,6 @@
      "com/android/provision/StatusBarControllerService.java",
      41,
      "private static final String[] googleRelatedPage = {\"com.google.android\", \"com.android.vending\", \"com.android.managedprovisioning\", \"com.android.themem"
-    ],
-    [
-     "com/android/provision/StatusBarControllerService.java",
-     42,
-     "private static final String[] restoreServiceProtectPackages = {\"com.google.android\", \"com.android.vending\", \"com.android.managedprovisioning\", \"com.an"
     ]
    ],
    "com.miui.securityadd": [
@@ -2756,11 +3259,6 @@
      "com/android/server/pm/PackageManagerServiceImpl.java",
      371,
      "sSilentlyUninstallPackages.add(\"com.miui.global.packageinstaller\");"
-    ],
-    [
-     "com/android/server/pm/PackageManagerServiceImpl.java",
-     797,
-     "Intent intent = new Intent(\"com.miui.global.packageinstaller.action.verifypackage\");"
     ]
    ]
   }
@@ -2772,101 +3270,82 @@
   "signed_by": "platform",
   "uid": "",
   "code_ref_labels": [
-   "com.android.htmlviewer",
-   "com.android.provision",
-   "com.android.settings",
-   "com.android.systemui",
-   "com.miui.daemon",
-   "com.miui.misightservice",
-   "com.miui.powerkeeper",
-   "com.miui.securityadd",
+   "com.android.deskclock",
+   "com.lbe.security.miui",
+   "com.miui.notes",
    "com.miui.securitycenter",
-   "com.miui.securitycore",
-   "com.miui.vsimcore",
-   "com.qualcomm.location",
    "miui-framework",
    "miui-services"
   ],
-  "n_code_refs": 55,
+  "n_code_refs": 11,
   "manifest_refs": [
-   "manifests/mi_ext/product/app/GoogleOne_arm64/GoogleOne_arm64.apk.txt",
-   "manifests/mi_ext/product/priv-app/Messages_arm64_hdpi/Messages_arm64_hdpi.apk.txt",
-   "manifests/mi_ext/product/priv-app/PrivateComputeServices_arm64/PrivateComputeServices_arm64.apk.txt",
-   "manifests/product/app/LatinImeGoogle/LatinImeGoogle.apk.txt",
    "manifests/product/app/MIUIGuardProviderGlobal/MIUIGuardProviderGlobal.apk.txt",
-   "manifests/product/app/MIUISystemUIPlugin/MIUISystemUIPlugin.apk.txt"
+   "manifests/product/priv-app/MIUISecurityCenterGlobal/MIUISecurityCenterGlobal.apk.txt"
   ],
-  "xml_rc_refs": [
-   "tree/mi_ext/product/etc/cust_features/cust_features.xml",
-   "tree/product/etc/build.prop",
-   "tree/product/etc/build_flags.json",
-   "tree/product/etc/device_features/blaze.xml",
-   "tree/product/etc/device_features/flame.xml",
-   "tree/product/etc/selinux/product_sepolicy.cil"
+  "tree_refs": [
+   "tree/mi_ext/product/etc/cust_features/cust_features.xml"
   ],
+  "xml_to_clean": [],
   "perm_users_kept": [
    "com.miui.securitycenter"
   ],
   "n_perm_users": 1,
   "samples": {
-   "com.android.htmlviewer": [
+   "com.android.deskclock": [
     [
-     "androidx/appcompat/app/AppCompatDelegateImpl.java",
-     1544,
-     "view.setBackgroundColor((ViewCompat.getWindowSystemUiVisibility(view) & 8192) != 0 ? ContextCompat.getColor(this.mContext, androidx.appcompat.R.color."
-    ],
-    [
-     "androidx/appcompat/app/AppCompatDelegateImpl.java",
-     1544,
-     "view.setBackgroundColor((ViewCompat.getWindowSystemUiVisibility(view) & 8192) != 0 ? ContextCompat.getColor(this.mContext, androidx.appcompat.R.color."
+     "com/google/common/util/concurrent/Monitor.java",
+     55,
+     "guard.condition.await();"
     ]
    ],
-   "com.android.provision": [
+   "com.lbe.security.miui": [
     [
-     "androidx/appcompat/R$color.java",
-     5,
-     "public static final int abc_decor_view_status_guard = 2131099653;"
+     "com/lbe/security/service/su/PermissionGrantHelper.java",
+     42,
+     "private static final String GUARD_PROVIDER = \"com.miui.guardprovider\";"
     ],
     [
-     "androidx/appcompat/R$color.java",
-     6,
-     "public static final int abc_decor_view_status_guard_light = 2131099654;"
+     "com/miui/permission/AutoStartUtil.java",
+     17,
+     "arrayList.add(\"com.miui.guardprovider\");"
     ]
    ],
-   "com.android.settings": [
+   "com.miui.notes": [
     [
-     "androidx/appcompat/R$color.java",
-     5,
-     "public static final int abc_decor_view_status_guard = 2131099667;"
-    ],
-    [
-     "androidx/appcompat/R$color.java",
-     6,
-     "public static final int abc_decor_view_status_guard_light = 2131099668;"
+     "com/google/common/util/concurrent/Monitor.java",
+     55,
+     "guard.condition.await();"
     ]
    ],
-   "com.android.systemui": [
+   "com.miui.securitycenter": [
     [
-     "androidx/appcompat/app/AppCompatDelegateImpl.java",
-     301,
-     "view5.setBackgroundColor((view5.getWindowSystemUiVisibility() & 8192) != 0 ? appCompatDelegateImpl.mContext.getColor(com.android.systemui.R.color.abc_"
+     "com/google/common/util/concurrent/Monitor.java",
+     66,
+     "guard.condition.await();"
     ],
     [
-     "androidx/appcompat/app/AppCompatDelegateImpl.java",
-     301,
-     "view5.setBackgroundColor((view5.getWindowSystemUiVisibility() & 8192) != 0 ? appCompatDelegateImpl.mContext.getColor(com.android.systemui.R.color.abc_"
+     "com/miui/antivirus/activity/ScanFragment.java",
+     38,
+     "import com.miui.guardprovider.aidl.IAntiVirusServer;"
     ]
    ],
-   "com.miui.daemon": [
+   "miui-framework": [
     [
-     "com/miui/daemon/mqsas/MQSService.java",
-     75,
-     "import com.miui.daemon.mqsas.surfaceflinger.Msguard;"
+     "miui/provider/ExtraGuard.java",
+     11,
+     "public static final String DEFAULT_PACKAGE_NAME = \"com.miui.guardprovider\";"
+    ]
+   ],
+   "miui-services": [
+    [
+     "com/miui/server/greeze/AurogonImmobulusMode.java",
+     162,
+     "private List<String> mLocalAllowList = new ArrayList(Arrays.asList(\"android.uid.shared\", SplashScreenServiceDelegate.SPLASHSCREEN_PACKAGE, \"com.androi"
     ],
     [
-     "com/miui/daemon/mqsas/MQSService.java",
-     152,
-     "public Msguard mMsguard;"
+     "com/miui/server/greeze/power/ListAppsManager.java",
+     23,
+     "public static List<String> mDataWhiteList = new ArrayList(Arrays.asList(\"com.xiaomi.mibrain.speech\", \"com.miui.voiceassist\", \"com.miui.voicetrigger\", "
     ]
    ]
   }
@@ -2878,24 +3357,48 @@
   "signed_by": "platform",
   "uid": "",
   "code_ref_labels": [
+   "com.miui.bugreport",
+   "com.miui.screenshot",
    "com.miui.securitycore",
    "miui-framework",
    "miui-services"
   ],
-  "n_code_refs": 4,
+  "n_code_refs": 6,
   "manifest_refs": [
    "manifests/product/app/MIUIScreenshot/MIUIScreenshot.apk.txt",
    "manifests/product/priv-app/MiuiCamera/MiuiCamera.apk.txt"
   ],
-  "xml_rc_refs": [
+  "tree_refs": [
    "tree/product/etc/removable_apk_info.xml",
    "tree/product/etc/displayconfig/rhythmic_app_category_list_backup.xml",
    "tree/product/pangu/system/etc/permissions/signature-permission-pangu.xml",
    "tree/system_ext/etc/perf_pkgconfig.xml"
   ],
+  "xml_to_clean": [
+   "tree/product/pangu/system/etc/permissions/signature-permission-pangu.xml"
+  ],
   "perm_users_kept": [],
   "n_perm_users": 0,
   "samples": {
+   "com.miui.bugreport": [
+    [
+     "com/miui/bugreport/service/BugreportGenerateService.java",
+     187,
+     "hashSet.add(\"com.miui.mediaeditor\");"
+    ]
+   ],
+   "com.miui.screenshot": [
+    [
+     "com/miui/mediaeditor/provider/PhotoShopFileProvider.java",
+     1,
+     "package com.miui.mediaeditor.provider;"
+    ],
+    [
+     "W1/n.java",
+     45,
+     "return new Pair(\"_apkversion\", t.a(\"com.miui.mediaeditor\"));"
+    ]
+   ],
    "com.miui.securitycore": [
     [
      "u5/m.java",
@@ -2912,11 +3415,6 @@
    ],
    "miui-services": [
     [
-     "com/miui/server/greeze/power/CloudDataUpdate.java",
-     31,
-     "private String mLaunchRestrict = \"enable_24_allowlist_com.miui.voicetrigger_com.miui.voiceassist_com.android.providers.contacts_com.xiaomi.macro_com.m"
-    ],
-    [
      "com/miui/server/greeze/power/ListAppsManager.java",
      24,
      "public static List<String> SLEEP_MODE_LIST = new ArrayList(Arrays.asList(\"com.android.thememanager\", \"com.miui.miservice\", \"com.miui.newhome\", \"com.mi"
@@ -2931,19 +3429,67 @@
   "signed_by": "platform",
   "uid": "",
   "code_ref_labels": [
+   "com.milink.service",
+   "com.miui.bugreport",
+   "com.miui.notes",
+   "com.miui.screenshot",
    "com.miui.securitycenter",
    "miui-framework",
    "miui-services"
   ],
-  "n_code_refs": 10,
+  "n_code_refs": 18,
   "manifest_refs": [],
-  "xml_rc_refs": [
+  "tree_refs": [
    "tree/product/etc/displayconfig/rhythmic_app_category_list_backup.xml",
    "tree/system_ext/etc/perf_pkgconfig.xml"
   ],
+  "xml_to_clean": [],
   "perm_users_kept": [],
   "n_perm_users": 0,
   "samples": {
+   "com.milink.service": [
+    [
+     "C4/h.java",
+     18,
+     "f712a.add(\"com.miui.mediaviewer\");"
+    ],
+    [
+     "com/miui/miplay/audio/mediacontrol/session/g.java",
+     18,
+     "f26039a.add(\"com.miui.mediaviewer\");"
+    ]
+   ],
+   "com.miui.bugreport": [
+    [
+     "com/miui/bt/common/Utils.java",
+     167,
+     "return context.getPackageManager().getPackageInfo(\"com.miui.mediaviewer\", 0) != null;"
+    ],
+    [
+     "com/miui/bugreport/ui/ScreenShotContainer.java",
+     236,
+     "String str2 = RomRegionUtils.e() ? \"com.miui.videoplayer\" : \"com.miui.mediaviewer\";"
+    ]
+   ],
+   "com.miui.notes": [
+    [
+     "com/miui/common/tool/ExternalAppUtils.java",
+     35,
+     "private static final String MEDIAVIEWER_PKG_NAME = \"com.miui.mediaviewer\";"
+    ],
+    [
+     "com/miui/notes/provider/NotesProvider.java",
+     322,
+     "if (!\"com.xiaomi.smarthome\".equals(str) && !\"com.android.itransfer\".equals(str) && !\"com.miui.cloudservice\".equals(str) && !TapShareConstant.GALLERY_P"
+    ]
+   ],
+   "com.miui.screenshot": [
+    [
+     "N2/a.java",
+     18,
+     "} else if (g.c(\"com.miui.mediaviewer\")) {"
+    ]
+   ],
    "com.miui.securitycenter": [
     [
      "com/miui/gamebooster/videobox/settings/VideoBoxAppManageActivity.java",
@@ -2951,9 +3497,9 @@
      "if (!listL1.contains(str2) && !TextUtils.equals(str2, \"com.miui.mediaviewer\")) {"
     ],
     [
-     "com/miui/gamebooster/videobox/settings/VideoBoxAppManageActivity.java",
-     571,
-     "if ((listL1.contains(str) && !p226r1.c.f56281j.contains(str) && !r1(str)) || str.equals(\"com.miui.mediaviewer\")) {"
+     "p083g1/j.java",
+     84,
+     "if (Build.IS_INTERNATIONAL_BUILD || !\"com.miui.mediaviewer\".equals(str) || p0.J(context, SecurityManager.SKIP_INTERCEPT_PACKAGE, I0.G())) {"
     ]
    ],
    "miui-framework": [
@@ -2967,18 +3513,6 @@
      91,
      "MIUI_NEED_ACCSENSOR.add(\"com.miui.mediaviewer\");"
     ]
-   ],
-   "miui-services": [
-    [
-     "com/android/server/audio/AudioServiceStubImpl.java",
-     345,
-     "private static final List<String> PACKAGE_LIST_FOR_AON = new ArrayList(Arrays.asList(\"com.miui.video\", \"com.miui.mediaviewer\", \"com.miui.videoplayer\","
-    ],
-    [
-     "com/android/server/wm/ActivityStarterImpl.java",
-     130,
-     "private static final Set<String> SECONDARY_DISPLAY_WHITE_PACKAGE = new HashSet(Arrays.asList(AccessController.PACKAGE_CAMERA, AccessController.PACKAGE"
-    ]
    ]
   }
  },
@@ -2989,28 +3523,45 @@
   "signed_by": "platform",
   "uid": "com.miui.cloudservice",
   "code_ref_labels": [
+   "com.android.deskclock",
    "com.android.htmlviewer",
    "com.android.provision",
    "com.android.settings",
    "com.android.systemui",
+   "com.lbe.security.miui",
+   "com.mi.android.globallauncher",
+   "com.miui.bugreport",
+   "com.miui.home",
+   "com.miui.notes",
    "com.miui.powerkeeper",
+   "com.miui.screenshot",
    "com.miui.securityadd",
    "com.miui.securitycenter",
    "com.miui.securitycore",
+   "com.xiaomi.micloud.sdk",
    "miui-framework",
-   "miui-services"
+   "miui-services",
+   "services"
   ],
-  "n_code_refs": 29,
+  "n_code_refs": 45,
   "manifest_refs": [
    "manifests/system_ext/priv-app/RtMiCloudSDK/RtMiCloudSDK.apk.txt"
   ],
-  "xml_rc_refs": [
+  "tree_refs": [
    "tree/mi_ext/product/etc/cust_features/cust_features.xml",
    "tree/system_ext/etc/perf_pkgconfig.xml"
   ],
+  "xml_to_clean": [],
   "perm_users_kept": [],
   "n_perm_users": 0,
   "samples": {
+   "com.android.deskclock": [
+    [
+     "com/xiaomi/micloudsdk/utils/MiCloudRuntimeConstants.java",
+     59,
+     "public static final String ACTION_PROVISION_SYNC_STATUS_CHANGED = \"com.miui.cloudservice.PROVISION_SYNC_STATUS_CHANGED\";"
+    ]
+   ],
    "com.android.htmlviewer": [
     [
      "com/android/settings/cloud/util/Client.java",
@@ -3054,11 +3605,11 @@
      "import com.miui.cloudservice.IPasspointKeyInterface;"
     ]
    ],
-   "com.miui.powerkeeper": [
+   "com.lbe.security.miui": [
     [
-     "miui/provider/MiCloudSmsCmd.java",
-     197,
-     "intent.setPackage(\"com.miui.cloudservice\");"
+     "com/lbe/security/service/su/PermissionGrantHelper.java",
+     60,
+     "hashSet.add(\"com.miui.micloudsync\");"
     ]
    ]
   }
@@ -3070,19 +3621,33 @@
   "signed_by": "platform",
   "uid": "android.uid.system",
   "code_ref_labels": [
+   "com.miui.bugreport",
    "com.miui.securitycore",
    "miui-framework"
   ],
-  "n_code_refs": 2,
+  "n_code_refs": 6,
   "manifest_refs": [
    "manifests/system_ext/app/MiSightService/MiSightService.apk.txt"
   ],
-  "xml_rc_refs": [],
+  "tree_refs": [],
+  "xml_to_clean": [],
   "perm_users_kept": [
    "com.android.mms"
   ],
   "n_perm_users": 1,
   "samples": {
+   "com.miui.bugreport": [
+    [
+     "com/miui/bt/activity/BTDiagnosticsActivity.java",
+     48,
+     "import com.miui.misightservice.misightserviceability.aidl.IDetectResultCallback;"
+    ],
+    [
+     "com/miui/bugreport/service/ModuleLogsHelper.java",
+     149,
+     "intent.setComponent(new ComponentName(\"com.miui.misightservice\", \"com.miui.misightservice.MiSightReceiver\"));"
+    ]
+   ],
    "com.miui.securitycore": [
     [
      "u5/m.java",
@@ -3108,10 +3673,14 @@
   "code_ref_labels": [
    "com.android.settings",
    "com.android.systemui",
+   "com.mi.android.globallauncher",
+   "com.miui.bugreport",
+   "com.miui.home",
    "com.miui.securitycenter",
-   "miui-services"
+   "miui-services",
+   "services"
   ],
-  "n_code_refs": 9,
+  "n_code_refs": 18,
   "manifest_refs": [
    "manifests/mi_ext/product/priv-app/MiuiMmsGlobal/MiuiMmsGlobal.apk.txt",
    "manifests/product/app/MIUIThemeManagerGlobal/MIUIThemeManagerGlobal.apk.txt",
@@ -3119,7 +3688,8 @@
    "manifests/product/priv-app/MiuiHome/MiuiHome.apk.txt",
    "manifests/product/priv-app/MIUISecurityCenterGlobal/MIUISecurityCenterGlobal.apk.txt"
   ],
-  "xml_rc_refs": [],
+  "tree_refs": [],
+  "xml_to_clean": [],
   "perm_users_kept": [
    "com.android.mms",
    "com.android.thememanager",
@@ -3143,9 +3713,40 @@
      "notificationStatImpl.sendBlockNotificationEvent(stringExtra, (\"com.miui.systemAdSolution\".equals(stringExtra) || \"com.miui.msa.global\".equals(stringEx"
     ],
     [
-     "com/android/systemui/statusbar/notification/collection/coordinator/MiuiNotifCoordinator.java",
-     1254,
-     "notificationStatImpl.sendBlockNotificationEvent(stringExtra, (\"com.miui.systemAdSolution\".equals(stringExtra) || \"com.miui.msa.global\".equals(stringEx"
+     "com/android/systemui/statusbar/notification/row/ExpandableNotificationRow.java",
+     2430,
+     "if (\"com.miui.msa.global\".equals(opPkg)) {"
+    ]
+   ],
+   "com.mi.android.globallauncher": [
+    [
+     "com/miui/home/folder/commercial/CommercialCommons.java",
+     14,
+     "import com.miui.msa.global.guessyoulike.v1.GlobalImageCallback;"
+    ],
+    [
+     "com/miui/home/folder/commercial/cloudsettings/global/GlobalCloudSettingsController.java",
+     11,
+     "import com.miui.msa.global.guessyoulike.v1.GlobalColudControlInfo;"
+    ]
+   ],
+   "com.miui.bugreport": [
+    [
+     "com/xiaomi/push/service/as.java",
+     40,
+     "add(\"com.miui.msa.global\");"
+    ]
+   ],
+   "com.miui.home": [
+    [
+     "com/miui/home/folder/commercial/CommercialCommons.java",
+     14,
+     "import com.miui.msa.global.guessyoulike.v1.GlobalImageCallback;"
+    ],
+    [
+     "com/miui/home/folder/commercial/cloudsettings/global/GlobalCloudSettingsController.java",
+     11,
+     "import com.miui.msa.global.guessyoulike.v1.GlobalColudControlInfo;"
     ]
    ],
    "com.miui.securitycenter": [
@@ -3155,16 +3756,9 @@
      "private static final String MSA_GLOBAL_PACKAGE_NAME = \"com.miui.msa.global\";"
     ],
     [
-     "com/miui/msa/util/MsaUtils.java",
-     15,
-     "return (isInternationalBuild() && isPackageInstalled(context, \"com.miui.msa.global\")) ? \"com.miui.msa.global\" : \"com.miui.systemAdSolution\";"
-    ]
-   ],
-   "miui-services": [
-    [
-     "com/miui/server/SplashScreenServiceDelegate.java",
-     46,
-     "public static final String SPLASHSCREEN_GLOBAL_PACKAGE = \"com.miui.msa.global\";"
+     "com/xiaomi/miglobaladsdk/FeedbackConst.java",
+     25,
+     "public static final String MSA_GLOBAL_PACKAGE_NAME = \"com.miui.msa.global\";"
     ]
    ]
   }
@@ -3182,14 +3776,15 @@
    "miui-framework",
    "miui-services"
   ],
-  "n_code_refs": 14,
+  "n_code_refs": 13,
   "manifest_refs": [
    "manifests/product/app/MIUINotificationCenterT/MIUINotificationCenterT.apk.txt",
    "manifests/system_ext/priv-app/MiuiSystemUI/MiuiSystemUI.apk.txt"
   ],
-  "xml_rc_refs": [
+  "tree_refs": [
    "tree/system_ext/etc/perf_pkgconfig.xml"
   ],
+  "xml_to_clean": [],
   "perm_users_kept": [
    "com.android.settings"
   ],
@@ -3214,9 +3809,9 @@
      "intent.setComponent(new ComponentName(\"com.miui.notification\", \"miui.notification.management.activity.settings.FoldSettingActivity\"));"
     ],
     [
-     "com/android/systemui/shade/NotificationPanelStartable.java",
+     "com/android/systemui/statusbar/notification/NotificationProvider.java",
      90,
-     "intent.setComponent(new ComponentName(\"com.miui.notification\", \"miui.notification.management.activity.settings.FoldSettingActivity\"));"
+     "Uri.parse(\"content://com.miui.notification.notificationUsage\");"
     ]
    ],
    "com.miui.daemon": [
@@ -3260,13 +3855,15 @@
   "uid": "",
   "code_ref_labels": [
    "com.android.settings",
+   "com.miui.notes",
    "com.miui.securitycenter",
    "miui-framework",
    "miui-services"
   ],
-  "n_code_refs": 13,
+  "n_code_refs": 11,
   "manifest_refs": [],
-  "xml_rc_refs": [],
+  "tree_refs": [],
+  "xml_to_clean": [],
   "perm_users_kept": [],
   "n_perm_users": 0,
   "samples": {
@@ -3276,6 +3873,13 @@
      284,
      "ApplicationInfo applicationInfo = context.getPackageManager().getApplicationInfo(\"com.miui.phrase\", 128);"
     ],
+    [
+     "miui/cloud/sync/providers/PhraseSyncInfoProvider.java",
+     9,
+     "public static final String AUTHORITY = \"miui.phrase\";"
+    ]
+   ],
+   "com.miui.notes": [
     [
      "miui/cloud/sync/providers/PhraseSyncInfoProvider.java",
      9,
@@ -3322,29 +3926,62 @@
   "signed_by": "platform",
   "uid": "",
   "code_ref_labels": [
+   "com.android.deskclock",
+   "com.android.phone",
    "com.android.settings",
    "com.android.systemui",
+   "com.android.updater",
+   "com.mi.android.globallauncher",
+   "com.milink.service",
+   "com.miui.android.fashiongallery",
+   "com.miui.bugreport",
+   "com.miui.home",
+   "com.miui.notes",
    "com.miui.powerkeeper",
+   "com.miui.screenshot",
    "com.miui.securityadd",
    "com.miui.securitycenter",
    "com.miui.securitycore",
+   "com.xiaomi.micloud.sdk",
    "miui-framework",
    "miui-services"
   ],
-  "n_code_refs": 27,
+  "n_code_refs": 44,
   "manifest_refs": [
    "manifests/product/data-app/MIUIDeskClockGlobal/MIUIDeskClockGlobal.apk.txt"
   ],
-  "xml_rc_refs": [
+  "tree_refs": [
    "tree/product/etc/permissions/privapp-permissions-product.xml",
    "tree/system_ext/etc/framepredict_config.xml",
    "tree/system_ext/etc/framepredict_dynconfig.xml",
    "tree/system_ext/etc/perf_pkgconfig.xml",
    "tree/system_ext/etc/forcedarkconfig/ForceDarkAppSettings.json"
   ],
+  "xml_to_clean": [
+   "tree/product/etc/permissions/privapp-permissions-product.xml"
+  ],
   "perm_users_kept": [],
   "n_perm_users": 0,
   "samples": {
+   "com.android.deskclock": [
+    [
+     "com/android/deskclock/addition/MiuiMusic.java",
+     9,
+     "private static final String PACKAGE_NAME = \"com.miui.player\";"
+    ],
+    [
+     "com/android/deskclock/alarm/lifepost/LifePostController.java",
+     55,
+     "public static final String MI_PLAYER_PKG_NAME = \"com.miui.player\";"
+    ]
+   ],
+   "com.android.phone": [
+    [
+     "miui/cloud/sync/providers/MusicSyncInfoProvider.java",
+     8,
+     "public static final String AUTHORITY = \"com.miui.player.cloud\";"
+    ]
+   ],
    "com.android.settings": [
     [
      "com/miui/maml/elements/MusicControlScreenElement.java",
@@ -3352,9 +3989,9 @@
      "private static final String MIUI_PLAYER_PACKAGE_NAME = \"com.miui.player\";"
     ],
     [
-     "com/miui/maml/elements/MusicControlScreenElement.java",
-     364,
-     "this.mMiuiMusicContext = getContext().mContext.createPackageContext(\"com.miui.player\", 2);"
+     "miui/cloud/sync/providers/MusicSyncInfoProvider.java",
+     8,
+     "public static final String AUTHORITY = \"com.miui.player.cloud\";"
     ]
    ],
    "com.android.systemui": [
@@ -3362,42 +3999,25 @@
      "com/miui/maml/elements/MusicControlScreenElement.java",
      37,
      "private static final String MIUI_PLAYER_PACKAGE_NAME = \"com.miui.player\";"
-    ],
-    [
-     "com/miui/maml/elements/MusicControlScreenElement.java",
-     538,
-     "intent = new Intent(\"com.miui.player.musicservicecommand.togglepause\");"
     ]
    ],
-   "com.miui.powerkeeper": [
+   "com.android.updater": [
     [
-     "miui/util/PlayerActions.java",
-     5,
-     "public static final String BROADCAST_PREFIX = \"com.miui.player\";"
-    ],
-    [
-     "miui/util/PlayerActions.java",
-     11,
-     "public static final String ACTION_MUSIC_NOWPLAYING_PLAYLIST = \"com.miui.player.NOWPLAYING_PLAYLIST\";"
+     "Y/l.java",
+     165,
+     "f3188j.put(\"com.miui.player\", 4096);"
     ]
    ],
-   "com.miui.securityadd": [
+   "com.mi.android.globallauncher": [
     [
-     "com/miui/superpower/AppSelectActivity.java",
-     215,
-     "arrayList2.add(\"com.miui.player\");"
-    ]
-   ],
-   "com.miui.securitycenter": [
-    [
-     "com/miui/maml/elements/MusicControlScreenElement.java",
-     33,
-     "private static final String MIUI_PLAYER_PACKAGE_NAME = \"com.miui.player\";"
+     "com/miui/home/launcher/util/WidgetTypeIconAnimHelper.java",
+     27,
+     "public static final String[] FIT_PARENT_AND_TRANSLUCENT_PACKAGE = {\"com.miui.player\"};"
     ],
     [
-     "com/miui/maml/elements/MusicControlScreenElement.java",
-     521,
-     "intent = new Intent(\"com.miui.player.musicservicecommand.togglepause\");"
+     "com/miui/home/launcher/widget/BaseWidgetsVerticalAdapter.java",
+     114,
+     "map.put(\"com.miui.player\", 1);"
     ]
    ]
   }
@@ -3409,26 +4029,61 @@
   "signed_by": "platform",
   "uid": "android.uid.system",
   "code_ref_labels": [
+   "com.android.deskclock",
    "com.android.htmlviewer",
+   "com.android.intentresolver",
+   "com.android.phone",
    "com.android.provision",
+   "com.android.updater",
+   "com.mi.android.globallauncher",
+   "com.milink.service",
+   "com.miui.android.fashiongallery",
+   "com.miui.bugreport",
    "com.miui.daemon",
+   "com.miui.home",
    "com.miui.misightservice",
+   "com.miui.notes",
+   "com.miui.notification",
    "com.miui.powerkeeper",
+   "com.miui.screenshot",
    "com.miui.securitycenter",
    "com.miui.securitycore",
    "com.qualcomm.location",
+   "com.xiaomi.mi_connect_service",
    "miui-services"
   ],
-  "n_code_refs": 13,
+  "n_code_refs": 27,
   "manifest_refs": [],
-  "xml_rc_refs": [],
+  "tree_refs": [],
+  "xml_to_clean": [],
   "perm_users_kept": [],
   "n_perm_users": 0,
   "samples": {
+   "com.android.deskclock": [
+    [
+     "com/xiaomi/onetrack/util/u.java",
+     30,
+     "c.add(\"com.miui.qr\");"
+    ]
+   ],
    "com.android.htmlviewer": [
     [
      "com/xiaomi/onetrack/util/w.java",
      31,
+     "c.add(\"com.miui.qr\");"
+    ]
+   ],
+   "com.android.intentresolver": [
+    [
+     "com/xiaomi/onetrack/util/v.java",
+     31,
+     "c.add(\"com.miui.qr\");"
+    ]
+   ],
+   "com.android.phone": [
+    [
+     "com/ot/pubsub/util/p.java",
+     30,
      "c.add(\"com.miui.qr\");"
     ]
    ],
@@ -3437,47 +4092,18 @@
      "com/android/provision/fragment/StartupFragment.java",
      74,
      "private static final String QR_APPLICATION_ACTION = \"com.miui.qr.QR_LAUNCHE_ACTION\";"
-    ],
-    [
-     "com/android/provision/fragment/StartupFragment.java",
-     75,
-     "private static final String QR_APPLICATION_ID = \"com.miui.qr\";"
     ]
    ],
-   "com.miui.daemon": [
+   "com.android.updater": [
+    [
+     "B1/w.java",
+     30,
+     "f74a.add(\"com.miui.qr\");"
+    ],
     [
      "com/ot/pubsub/util/q.java",
-     30,
-     "c.add(\"com.miui.qr\");"
-    ],
-    [
-     "com/xiaomi/onetrack/util/v.java",
-     30,
-     "c.add(\"com.miui.qr\");"
-    ]
-   ],
-   "com.miui.misightservice": [
-    [
-     "com/ot/pubsub/util/p.java",
      36,
-     "f4261c.add(\"com.miui.qr\");"
-    ],
-    [
-     "com/xiaomi/onetrack/util/v.java",
-     36,
-     "f5347c.add(\"com.miui.qr\");"
-    ]
-   ],
-   "com.miui.powerkeeper": [
-    [
-     "com/ot/pubsub/util/p.java",
-     29,
-     "f1028a.add(\"com.miui.qr\");"
-    ],
-    [
-     "com/xiaomi/onetrack/util/u.java",
-     35,
-     "f1968c.add(\"com.miui.qr\");"
+     "f11003c.add(\"com.miui.qr\");"
     ]
    ]
   }
@@ -3498,7 +4124,11 @@
   "manifest_refs": [
    "manifests/system_ext/app/MiuiDaemon/MiuiDaemon.apk.txt"
   ],
-  "xml_rc_refs": [
+  "tree_refs": [
+   "tree/system_ext/etc/default-permissions/default-permissions-miui-common.xml",
+   "tree/system_ext/etc/permissions/package-shareduid-allowlist-miui-system-ext.xml"
+  ],
+  "xml_to_clean": [
    "tree/system_ext/etc/default-permissions/default-permissions-miui-common.xml",
    "tree/system_ext/etc/permissions/package-shareduid-allowlist-miui-system-ext.xml"
   ],
@@ -3514,9 +4144,9 @@
      "import com.miui.thirdappassistant.AnrExceptionBean;"
     ],
     [
-     "com/miui/daemon/mqsas/event/MQSEventManager.java",
-     50,
-     "import com.miui.thirdappassistant.JavaExceptionBean;"
+     "com/miui/thirdappassistant/AnrExceptionBean.java",
+     1,
+     "package com.miui.thirdappassistant;"
     ]
    ],
    "com.miui.securitycenter": [
@@ -3550,9 +4180,9 @@
      "private static final String TAA_PACKAGE_NAME = \"com.miui.thirdappassistant\";"
     ],
     [
-     "com/android/server/SmartAppAssistantManagerService.java",
-     22,
-     "private static final String TAA_SERVICE_NAME = \"com.miui.thirdappassistant.persistent.SystemExceptionService\";"
+     "com/android/server/am/ProcessMemoryCleaner.java",
+     1734,
+     "Uri uri = Uri.parse(\"content://com.miui.thirdappassistant.provider\");"
     ]
    ]
   }
@@ -3564,33 +4194,38 @@
   "signed_by": "other",
   "uid": "",
   "code_ref_labels": [
-   "com.android.htmlviewer",
+   "com.android.deskclock",
    "com.android.settings",
    "com.android.systemui",
-   "com.miui.powerkeeper",
+   "com.mi.android.globallauncher",
+   "com.miui.android.fashiongallery",
+   "com.miui.bugreport",
+   "com.miui.home",
+   "com.miui.screenshot",
    "com.miui.securityadd",
    "com.miui.securitycenter",
    "com.miui.securitycore",
    "miui-framework",
    "miui-services"
   ],
-  "n_code_refs": 31,
+  "n_code_refs": 34,
   "manifest_refs": [
    "manifests/product/app/MIUIThemeManagerGlobal/MIUIThemeManagerGlobal.apk.txt",
    "manifests/product/data-app/MIUIDeskClockGlobal/MIUIDeskClockGlobal.apk.txt",
-   "manifests/product/priv-app/GmsCore/GmsCore.apk.txt",
    "manifests/product/priv-app/MiLauncherGlobal/MiLauncherGlobal.apk.txt",
    "manifests/product/priv-app/MIUIAod/MIUIAod.apk.txt",
-   "manifests/product/priv-app/MiuiHome/MiuiHome.apk.txt"
+   "manifests/product/priv-app/MiuiHome/MiuiHome.apk.txt",
+   "manifests/product/priv-app/Velvet/Velvet.apk.txt"
   ],
-  "xml_rc_refs": [
+  "tree_refs": [
    "tree/product/etc/removable_apk_info.xml",
    "tree/product/etc/device_features/blaze.xml",
    "tree/product/etc/device_features/flame.xml",
-   "tree/product/pangu/system/etc/ota_skip_apps",
-   "tree/product/usr/srec/en-US/prons_exception_dictionary_file.txt",
-   "tree/system_ext/etc/framepredict_config.xml"
+   "tree/system_ext/etc/framepredict_config.xml",
+   "tree/system_ext/etc/framepredict_dynconfig.xml",
+   "tree/system_ext/etc/perf_pkgconfig.xml"
   ],
+  "xml_to_clean": [],
   "perm_users_kept": [
    "com.android.thememanager",
    "com.android.deskclock",
@@ -3602,59 +4237,66 @@
   ],
   "n_perm_users": 7,
   "samples": {
-   "com.android.htmlviewer": [
+   "com.android.deskclock": [
     [
-     "androidx/core/text/util/LocalePreferences.java",
-     81,
-     "String identifier = ((UnlocalizedNumberFormatter) ((UnlocalizedNumberFormatter) NumberFormatter.with().usage(\"weather\")).unit(MeasureUnit.CELSIUS)).lo"
+     "com/android/deskclock/addition/weather/WeatherUtils.java",
+     56,
+     "private static final String UPDATE_WEATHER_DATA = \"com.miui.weather2.PRE_UPDATE_WEATHER_DATA\";"
     ]
    ],
    "com.android.settings": [
     [
-     "androidx/core/text/util/LocalePreferences.java",
-     27,
-     "String identifier = ((UnlocalizedNumberFormatter) ((UnlocalizedNumberFormatter) NumberFormatter.with().usage(\"weather\")).unit(MeasureUnit.CELSIUS)).lo"
-    ],
-    [
-     "androidx/core/util/PatternsCompat.java",
-     24,
-     "Pattern patternCompile3 = Pattern.compile(\"(?:(?:(?:[a-zA-Z0-9[ -\\ud7ff豈-﷏ﷰ-\\uffef𐀀-\\u1fffd𠀀-\\u2fffd𰀀-\\u3fffd\\u40000-\\u4fffd\\u50000-\\u5fffd\\u60000-\\u6"
+     "com/android/settings/continuity/ContinuitySettingController.java",
+     33,
+     "add(\"com.miui.weather2\");"
     ]
    ],
    "com.android.systemui": [
     [
-     "com/android/keyguard/ClockEventController.java",
-     124,
-     "public WeatherData weatherData;"
+     "com/miui/clock/MiuiClockController.java",
+     307,
+     "if (TextUtils.equals(schemeSpecificPart, \"com.mi.health\") || TextUtils.equals(schemeSpecificPart, \"com.miui.weather2\")) {"
     ],
     [
-     "com/android/keyguard/ClockEventController.java",
-     784,
-     "public final void onWeatherDataChanged(WeatherData weatherData) {"
+     "com/miui/clock/classic/ClassicClockView.java",
+     233,
+     "DataUtils.isAppInstalledForUser(this.mContext, DateFormatUtils.updateCurrentUserId(), \"com.miui.weather2\");"
     ]
    ],
-   "com.miui.powerkeeper": [
+   "com.mi.android.globallauncher": [
     [
-     "miui/keyguard/clock/MiuiDualClock.java",
-     35,
-     "private static final String WEATHER_URI = \"content://weather/realtimeLocalWeatherData/4/1\";"
+     "com/miui/home/launcher/widget/BaseWidgetsVerticalAdapter.java",
+     116,
+     "map.put(\"com.miui.weather2\", 4);"
     ],
     [
-     "miui/provider/Weather.java",
-     7,
-     "public static final String AQIAUTHROITY = \"weatherinfo\";"
+     "com/miui/home/model/core/LauncherProvider.java",
+     2096,
+     "upgradeComponentName(sQLiteDatabase, new ComponentName(\"com.miui.weather2\", \"com.miui.weather2.ActivityWeatherCycle\"), new ComponentName(\"com.miui.wea"
     ]
    ],
-   "com.miui.securityadd": [
+   "com.miui.android.fashiongallery": [
     [
-     "androidx/core/text/util/LocalePreferences.java",
-     93,
-     "String identifier = ((UnlocalizedNumberFormatter) ((UnlocalizedNumberFormatter) NumberFormatter.with().usage(\"weather\")).unit(MeasureUnit.CELSIUS)).lo"
+     "com/miui/cw/model/bean/WallpaperItemApiModel.java",
+     309,
+     "int iHashCode17 = (iHashCode16 + (weather == null ? 0 : weather.hashCode())) * 31;"
     ],
     [
-     "androidx/core/util/PatternsCompat.java",
-     20,
-     "static final String IANA_TOP_LEVEL_DOMAINS = \"(?:(?:aaa|aarp|abb|abbott|abbvie|abc|able|abogado|abudhabi|academy|accenture|accountant|accountants|aco|"
+     "com/miui/cw/model/bean/Weather.java",
+     17,
+     "str = weather.clickUrl;"
+    ]
+   ],
+   "com.miui.bugreport": [
+    [
+     "com/xiaomi/miui/feedback/ui/util/ModuleHelper.java",
+     111,
+     "f18153c = new String[]{\"com.android.bluetooth\", \"com.android.quicksearchbox\", \"com.miui.gallery\", \"com.miui.player\", \"com.android.thememanager\", \"com."
+    ],
+    [
+     "com/xiaomi/push/service/as.java",
+     53,
+     "add(\"com.miui.weather2\");"
     ]
    ]
   }
@@ -3666,15 +4308,23 @@
   "signed_by": "other",
   "uid": "",
   "code_ref_labels": [
+   "com.android.deskclock",
    "com.android.htmlviewer",
+   "com.android.phone",
    "com.android.settings",
+   "com.lbe.security.miui",
+   "com.milink.service",
+   "com.miui.audiomonitor",
+   "com.miui.bugreport",
+   "com.miui.notes",
    "com.miui.powerkeeper",
+   "com.miui.screenshot",
    "com.miui.securityadd",
    "com.miui.securitycenter",
    "miui-framework",
    "miui-services"
   ],
-  "n_code_refs": 25,
+  "n_code_refs": 37,
   "manifest_refs": [
    "manifests/mi_ext/product/priv-app/InCallUI/InCallUI.apk.txt",
    "manifests/mi_ext/product/priv-app/MIUIContactsTGlobal/MIUIContactsTGlobal.apk.txt",
@@ -3683,12 +4333,15 @@
    "manifests/product/priv-app/MiuiHome/MiuiHome.apk.txt",
    "manifests/product/priv-app/MIUISecurityCenterGlobal/MIUISecurityCenterGlobal.apk.txt"
   ],
-  "xml_rc_refs": [
+  "tree_refs": [
    "tree/mi_ext/product/etc/cust_features/cust_features.xml",
    "tree/mi_ext/product/etc/permissions/privapp-permissions-miext.xml",
    "tree/product/etc/device_features/blaze.xml",
    "tree/product/etc/device_features/flame.xml",
    "tree/system_ext/etc/perf_pkgconfig.xml"
+  ],
+  "xml_to_clean": [
+   "tree/mi_ext/product/etc/permissions/privapp-permissions-miext.xml"
   ],
   "perm_users_kept": [
    "com.android.incallui",
@@ -3703,6 +4356,18 @@
   ],
   "n_perm_users": 9,
   "samples": {
+   "com.android.deskclock": [
+    [
+     "miuix/android/content/MiuiIntent.java",
+     94,
+     "public static final String ACTION_REMIND_USER_SUSPECT_NUMBER = \"com.miui.yellowpage.intent.action.REMIND_USER_SUSPECT_NUMBER\";"
+    ],
+    [
+     "miuix/android/content/SystemIntent.java",
+     62,
+     "public static final String EXTRA_YELLOWPAGE_NUMBER = \"com.miui.yellowpage.extra.number\";"
+    ]
+   ],
    "com.android.htmlviewer": [
     [
      "miuix/android/content/MiuiIntent.java",
@@ -3710,9 +4375,21 @@
      "public static final String ACTION_REMIND_USER_SUSPECT_NUMBER = \"com.miui.yellowpage.intent.action.REMIND_USER_SUSPECT_NUMBER\";"
     ],
     [
-     "miuix/android/content/MiuiIntent.java",
-     124,
-     "public static final String ACTION_VIEW_YELLOWPAGE = \"com.miui.yellowpage.action.VIEW\";"
+     "miuix/android/content/SystemIntent.java",
+     62,
+     "public static final String EXTRA_YELLOWPAGE_NUMBER = \"com.miui.yellowpage.extra.number\";"
+    ]
+   ],
+   "com.android.phone": [
+    [
+     "com/android/phone/settings/CallFeaturesSetting.java",
+     48,
+     "import miui.yellowpage.YellowPageUtils;"
+    ],
+    [
+     "com/android/phone/settings/CallRecordSetting.java",
+     19,
+     "import miui.yellowpage.YellowPageUtils;"
     ]
    ],
    "com.android.settings": [
@@ -3720,47 +4397,25 @@
      "com/android/settings/eldercare/ElderCareBlockCallController.java",
      82,
      "Intent intent = new Intent(\"com.miui.yellowpage.intent.action.USER_NOTICE\");"
-    ],
-    [
-     "com/android/settings/eldercare/ElderCareBlockCallController.java",
-     97,
-     "intent.setComponent(new ComponentName(\"com.miui.yellowpage\", \"com.miui.yellowpage.activity.SettingActivity\"));"
     ]
    ],
-   "com.miui.powerkeeper": [
+   "com.lbe.security.miui": [
     [
-     "com/miui/internal/yellowpage/ImageLoader.java",
-     34,
-     "import miui.yellowpage.Log;"
+     "com/miui/permission/PermissionManager.java",
+     281,
+     "arrayList2.add(\"com.miui.yellowpage\");"
+    ]
+   ],
+   "com.milink.service": [
+    [
+     "com/xiaomi/passport/accountmanager/a.java",
+     31,
+     "private static final String[] f29229c = {\"com.google.android.contacts\", \"com.google.android.apps.messaging\", \"com.google.android.dialer\", \"com.android"
     ],
     [
-     "com/miui/internal/yellowpage/ImageLoader.java",
+     "p250t2/c.java",
      35,
-     "import miui.yellowpage.YellowPageContract;"
-    ]
-   ],
-   "com.miui.securityadd": [
-    [
-     "miuix/android/content/MiuiIntent.java",
-     94,
-     "public static final String ACTION_REMIND_USER_SUSPECT_NUMBER = \"com.miui.yellowpage.intent.action.REMIND_USER_SUSPECT_NUMBER\";"
-    ],
-    [
-     "miuix/android/content/MiuiIntent.java",
-     123,
-     "public static final String ACTION_VIEW_YELLOWPAGE = \"com.miui.yellowpage.action.VIEW\";"
-    ]
-   ],
-   "com.miui.securitycenter": [
-    [
-     "com/miui/antispam/policy/MmsPolicy.java",
-     7,
-     "import miui.yellowpage.YellowPagePhone;"
-    ],
-    [
-     "com/miui/antispam/policy/MmsPolicy.java",
-     8,
-     "import miui.yellowpage.YellowPageUtils;"
+     "f41076a.add(\"com.miui.yellowpage/com.miui.yellowpage.activity.MarkNumberActivity\");"
     ]
    ]
   }
@@ -3772,14 +4427,28 @@
   "signed_by": "platform",
   "uid": "",
   "code_ref_labels": [
+   "com.miui.notes",
    "miui-framework"
   ],
-  "n_code_refs": 1,
+  "n_code_refs": 4,
   "manifest_refs": [],
-  "xml_rc_refs": [],
+  "tree_refs": [],
+  "xml_to_clean": [],
   "perm_users_kept": [],
   "n_perm_users": 0,
   "samples": {
+   "com.miui.notes": [
+    [
+     "com/miui/notes/ai/utils/EditModeUtils.java",
+     28,
+     "Context contextCreatePackageContext = view.getContext().createPackageContext(\"com.miuix.editor\", 3);"
+    ],
+    [
+     "com/miui/richeditor/base/FloatingCompatEditText.java",
+     54,
+     "Context contextCreatePackageContext = getContext().getApplicationContext().createPackageContext(\"com.miuix.editor\", 3);"
+    ]
+   ],
    "miui-framework": [
     [
      "com/android/internal/policy/DecorViewStubImpl.java",
@@ -3800,9 +4469,10 @@
   "manifest_refs": [
    "manifests/vendor/app/ConnectionSecurityService/ConnectionSecurityService.apk.txt"
   ],
-  "xml_rc_refs": [
+  "tree_refs": [
    "tree/vendor/etc/selinux/vendor_seapp_contexts"
   ],
+  "xml_to_clean": [],
   "perm_users_kept": [],
   "n_perm_users": 0,
   "samples": {}
@@ -3816,7 +4486,8 @@
   "code_ref_labels": [],
   "n_code_refs": 0,
   "manifest_refs": [],
-  "xml_rc_refs": [],
+  "tree_refs": [],
+  "xml_to_clean": [],
   "perm_users_kept": [],
   "n_perm_users": 0,
   "samples": {}
@@ -3828,34 +4499,53 @@
   "signed_by": "platform",
   "uid": "",
   "code_ref_labels": [
+   "com.android.deskclock",
    "com.android.provision",
    "com.android.settings",
+   "com.android.updater",
+   "com.lbe.security.miui",
+   "com.mi.android.globallauncher",
+   "com.milink.service",
+   "com.miui.bugreport",
    "com.miui.daemon",
+   "com.miui.home",
+   "com.miui.notes",
+   "com.miui.notification",
+   "com.miui.screenshot",
    "com.miui.securityadd",
    "com.miui.securitycenter",
    "com.miui.securitycore",
    "com.miui.vsimcore",
+   "com.xiaomi.mi_connect_service",
+   "com.xiaomi.micloud.sdk",
    "miui-framework",
    "miui-services"
   ],
-  "n_code_refs": 28,
+  "n_code_refs": 43,
   "manifest_refs": [
    "manifests/product/app/MiBugReportOS3Global/MiBugReportOS3Global.apk.txt",
    "manifests/product/app/MiLinkOS3GlobalLiteV1/MiLinkOS3GlobalLiteV1.apk.txt",
-   "manifests/product/data-app/MIUINotes/MIUINotes.apk.txt",
-   "manifests/product/priv-app/MISettings/MISettings.apk.txt",
    "manifests/product/priv-app/MIUISecurityCenterGlobal/MIUISecurityCenterGlobal.apk.txt",
-   "manifests/system_ext/app/BluetoothExtension/BluetoothExtension.apk.txt"
+   "manifests/system_ext/app/BluetoothExtension/BluetoothExtension.apk.txt",
+   "manifests/system_ext/priv-app/Settings/Settings.apk.txt"
   ],
-  "xml_rc_refs": [
+  "tree_refs": [
    "tree/mi_ext/product/etc/cust_features/cust_features.xml",
    "tree/system_ext/etc/perf_pkgconfig.xml"
   ],
+  "xml_to_clean": [],
   "perm_users_kept": [
    "com.android.settings"
   ],
   "n_perm_users": 1,
   "samples": {
+   "com.android.deskclock": [
+    [
+     "com/xiaomi/micloudsdk/utils/MiCloudRuntimeConstants.java",
+     47,
+     "public static final String ACTION_BIND_XIAOMI_ACCOUNT_SERVICE_2 = \"com.xiaomi.account.action.BIND_XIAOMI_ACCOUNT_SERVICE\";"
+    ]
+   ],
    "com.android.provision": [
     [
      "com/android/provision/activities/DefaultActivity.java",
@@ -3863,9 +4553,9 @@
      "Intent intent = new Intent(\"com.xiaomi.account.action.XIAOMI_ACCOUNT_WELCOME\");"
     ],
     [
-     "com/android/provision/activities/DefaultActivity.java",
-     148,
-     "intent.setPackage(\"com.xiaomi.account\");"
+     "com/android/provision/global/GlobalDefaultActivity.java",
+     70,
+     "Intent intent = new Intent(\"com.xiaomi.account.action.XIAOMI_ACCOUNT_WELCOME\");"
     ]
    ],
    "com.android.settings": [
@@ -3876,39 +4566,34 @@
     ],
     [
      "com/android/settings/MiuiMasterClear.java",
-     80,
-     "import com.xiaomi.accountsdk.account.IFindDeviceRemoveAccountService;"
+     864,
+     "Intent intent = new Intent(\"com.xiaomi.account.action.BIND_FIND_DEVICE_REMOVE_ACCOUNT_SERVICE\");"
     ]
    ],
-   "com.miui.daemon": [
+   "com.android.updater": [
     [
-     "com/miui/daemon/mqsas/event/OOMEventManager.java",
-     41,
-     "public static String[] SUPPORTED_SYSTEM_PROCCESS = {\"com.android.systemui\", \"system_server\", \"com.android.settings\", \"com.miui.daemon\", \"com.cdgdemo.o"
-    ]
-   ],
-   "com.miui.securityadd": [
-    [
-     "com/google/android/gms/measurement/internal/zzai.java",
-     16,
-     "import com.xiaomi.accountsdk.service.DeviceInfoResult;"
+     "com/android/updater/cota/InstallApkSessionApi.java",
+     144,
+     "XmsDto xmsDto = new XmsDto(new JSONObject(new String(\"{\\\"userLevel\\\":9,\\\"xmsVersion\\\":{\\\"curVersion\\\":\\\"3.0.1\\\",\\\"lastVersion\\\":\\\"3.0.2\\\",\\\"size\\\":156"
     ],
     [
-     "com/google/android/gms/measurement/internal/zzkk.java",
-     10,
-     "import com.xiaomi.accountsdk.service.DeviceInfoResult;"
+     "p053m1/c.java",
+     23,
+     "if (contextA == null || \"com.xiaomi.account\".equals(contextA.getPackageName())) {"
     ]
    ],
-   "com.miui.securitycenter": [
+   "com.lbe.security.miui": [
     [
-     "com/miui/applicationlock/ConfirmAccessControl.java",
-     1135,
-     "if (!p200p1.h.d(this.f16748t, \"com.xiaomi.account\")) {"
-    ],
+     "com/miui/permission/AutoStartUtil.java",
+     18,
+     "arrayList.add(\"com.xiaomi.account\");"
+    ]
+   ],
+   "com.mi.android.globallauncher": [
     [
-     "com/miui/applicationlock/ConfirmAccessControl.java",
-     1136,
-     "p200p1.h.O0(this.f16748t, \"com.xiaomi.account\");"
+     "com/miui/home/model/core/LauncherProvider.java",
+     2276,
+     "upgradeComponentName(sQLiteDatabase, new ComponentName(\"com.xiaomi.account\", \"com.xiaomi.account.ui.AccountSettingsActivity\"), new ComponentName(\"com."
     ]
    ]
   }
@@ -3920,13 +4605,21 @@
   "signed_by": "platform",
   "uid": "",
   "code_ref_labels": [
+   "com.android.deskclock",
    "com.android.settings",
    "com.android.systemui",
+   "com.mi.android.globallauncher",
+   "com.milink.service",
+   "com.miui.bugreport",
+   "com.miui.home",
+   "com.miui.notes",
+   "com.miui.notification",
+   "com.miui.screenshot",
    "com.miui.securitycenter",
    "miui-framework",
    "miui-services"
   ],
-  "n_code_refs": 14,
+  "n_code_refs": 30,
   "manifest_refs": [
    "manifests/mi_ext/product/priv-app/MiuiMmsGlobal/MiuiMmsGlobal.apk.txt",
    "manifests/product/app/MIUINotificationCenterT/MIUINotificationCenterT.apk.txt",
@@ -3935,7 +4628,10 @@
    "manifests/product/data-app/MIUINotes/MIUINotes.apk.txt",
    "manifests/product/priv-app/MIUIAod/MIUIAod.apk.txt"
   ],
-  "xml_rc_refs": [
+  "tree_refs": [
+   "tree/product/etc/permissions/privapp-permissions-product.xml"
+  ],
+  "xml_to_clean": [
    "tree/product/etc/permissions/privapp-permissions-product.xml"
   ],
   "perm_users_kept": [
@@ -3953,6 +4649,13 @@
   ],
   "n_perm_users": 11,
   "samples": {
+   "com.android.deskclock": [
+    [
+     "com/android/deskclock/MyAiActionProvider.java",
+     59,
+     "private static final String XIAOAI_PACKAGE_NAME = \"com.xiaomi.aicr\";"
+    ]
+   ],
    "com.android.settings": [
     [
      "com/android/settings/display/provider/DisplayAiActionProvider.java",
@@ -3972,40 +4675,35 @@
      "if (context == null || callingUid == 0 || callingUid != MiuiBaseNotifUtil.getPackageUid(context, \"com.xiaomi.aicr\")) {"
     ]
    ],
-   "com.miui.securitycenter": [
+   "com.mi.android.globallauncher": [
     [
-     "p309x6/r.java",
-     212,
-     "Uri uri = Uri.parse(\"content://com.xiaomi.aicr.provider.OpenCapabilityProvider\");"
+     "com/miui/home/actionclient/AIActionCore.java",
+     74,
+     "return \"com.xiaomi.aicr\".equals((packagesForUid == null || packagesForUid.length <= 0) ? null : packagesForUid[0]) && context.checkCallingPermission(\""
     ],
     [
-     "p309x6/r.java",
-     361,
-     "Uri uri = Uri.parse(\"content://com.xiaomi.aicr.provider.OpenCapabilityProvider\");"
+     "com/miui/miuiwidget/servicedelivery/utils/MiAIMessenger.java",
+     23,
+     "private static final String URI_CONTENT_MIAI = \"com.xiaomi.aireco.intention.AssistantContentProvider\";"
     ]
    ],
-   "miui-framework": [
+   "com.milink.service": [
     [
-     "android/app/AppOpsManagerInjector.java",
-     188,
-     "sAllowAutoStartPkgs.add(\"com.xiaomi.aicr\");"
-    ],
-    [
-     "android/userperception/AICRCapabilityAccess.java",
-     54,
-     "public static final Uri uri = Uri.parse(\"content://com.xiaomi.aicr.provider.OpenCapabilityProvider\");"
+     "com/milink/server/aiaction/MirrorAiActionProvider.java",
+     147,
+     "return str != null && str.equals(\"com.xiaomi.aicr\");"
     ]
    ],
-   "miui-services": [
+   "com.miui.bugreport": [
     [
-     "com/android/server/MiuiBatteryIntelligence.java",
-     466,
-     "public static final Uri uri = Uri.parse(\"content://com.xiaomi.aicr.provider.OpenCapabilityProvider\");"
+     "com/miui/bugreport/provider/AIActionProvider.java",
+     27,
+     "if (\"com.xiaomi.aicr\".equals((packagesForUid == null || packagesForUid.length <= 0) ? null : packagesForUid[0]) && context.checkCallingPermission(\"hyp"
     ],
     [
-     "com/android/server/input/shoulderkey/ShoulderKeyManagerService.java",
-     566,
-     "this.mInjcetEeventPackages.add(\"com.xiaomi.aicr\");"
+     "com/miui/bugreport/util/XiaoAiActionUtils.java",
+     40,
+     "return (activity == null || (referrer = activity.getReferrer()) == null || !\"com.xiaomi.aicr\".equals(referrer.getAuthority())) ? false : true;"
     ]
    ]
   }
@@ -4017,15 +4715,19 @@
   "signed_by": "other",
   "uid": "",
   "code_ref_labels": [
+   "com.miui.screenshot",
    "miui-framework",
    "miui-services"
   ],
-  "n_code_refs": 5,
+  "n_code_refs": 8,
   "manifest_refs": [
    "manifests/product/app/MIUIScreenshot/MIUIScreenshot.apk.txt",
    "manifests/product/priv-app/MIUIAod/MIUIAod.apk.txt"
   ],
-  "xml_rc_refs": [
+  "tree_refs": [
+   "tree/system_ext/etc/permissions/platform-miui.xml"
+  ],
+  "xml_to_clean": [
    "tree/system_ext/etc/permissions/platform-miui.xml"
   ],
   "perm_users_kept": [
@@ -4034,6 +4736,18 @@
   ],
   "n_perm_users": 2,
   "samples": {
+   "com.miui.screenshot": [
+    [
+     "A3/e.java",
+     87,
+     "ContentProviderClient contentProviderClientAcquireUnstableContentProviderClient = context.getContentResolver().acquireUnstableContentProviderClient(\"c"
+    ],
+    [
+     "A3/u.java",
+     82,
+     "return Boolean.parseBoolean(p127y3.a.c(uVar.f134a, \"com.xiaomi.aiservice\", \"ai_track_enable\"));"
+    ]
+   ],
    "miui-framework": [
     [
      "android/app/AppOpsManagerInjector.java",
@@ -4065,13 +4779,18 @@
    "com.android.provision",
    "com.android.settings",
    "com.android.systemui",
+   "com.mi.android.globallauncher",
+   "com.miui.bugreport",
+   "com.miui.home",
+   "com.miui.notes",
    "com.miui.powerkeeper",
    "com.miui.securityadd",
    "com.miui.securitycenter",
    "com.miui.securitycore",
+   "com.xiaomi.micloud.sdk",
    "miui-framework"
   ],
-  "n_code_refs": 20,
+  "n_code_refs": 26,
   "manifest_refs": [
    "manifests/mi_ext/product/priv-app/MiuiMmsGlobal/MiuiMmsGlobal.apk.txt",
    "manifests/product/app/WallpaperOS3/WallpaperOS3.apk.txt",
@@ -4080,9 +4799,10 @@
    "manifests/product/priv-app/MIUISecurityCenterGlobal/MIUISecurityCenterGlobal.apk.txt",
    "manifests/system/system/priv-app/CalendarProvider/CalendarProvider.apk.txt"
   ],
-  "xml_rc_refs": [
+  "tree_refs": [
    "tree/mi_ext/product/etc/miext_removable_apk_info.xml"
   ],
+  "xml_to_clean": [],
   "perm_users_kept": [
    "com.miui.miwallpaper",
    "com.miui.securitycenter",
@@ -4107,9 +4827,9 @@
      "if (!TextUtils.equals(CalendarSyncInfoProvider.AUTHORITY, str) && !TextUtils.equals(\"com.xiaomi.calendar\", str)) {"
     ],
     [
-     "com/android/settings/notification/ChannelNotificationSettings.java",
-     244,
-     "return (TextUtils.equals(str, Telephony.Sms.getDefaultSmsPackage(context)) || TextUtils.equals(CalendarSyncInfoProvider.AUTHORITY, str) || TextUtils.e"
+     "com/android/settings/notification/app/ChannelNotificationSettings.java",
+     39,
+     "if (!TextUtils.equals(CalendarSyncInfoProvider.AUTHORITY, str) && !TextUtils.equals(\"com.xiaomi.calendar\", str)) {"
     ]
    ],
    "com.android.systemui": [
@@ -4119,28 +4839,40 @@
      "String str = \"com.xiaomi.calendar\";"
     ],
     [
-     "com/miui/keyguard/biometrics/fod/item/AddEventItem.java",
-     28,
-     "context.getPackageManager().getPackageInfo(\"com.xiaomi.calendar\", 0);"
+     "com/miui/systemui/util/CommonUtil.java",
+     89,
+     "if (PackageUtils.isAppInstalledForUser(context, currentUser, \"com.xiaomi.calendar\")) {"
     ]
    ],
-   "com.miui.powerkeeper": [
+   "com.mi.android.globallauncher": [
     [
-     "miui/provider/ExtraCalendarContracts.java",
-     20,
-     "private static final String AUTHORITY = \"com.miui.calendar\";"
+     "com/miui/home/launcher/widget/BaseWidgetsVerticalAdapter.java",
+     112,
+     "map.put(\"com.xiaomi.calendar\", 6);"
     ],
     [
-     "miui/provider/ExtraCalendarContracts.java",
-     35,
-     "Uri uri = Uri.parse(\"content://com.miui.calendar\");"
+     "com/miui/home/model/core/LoaderCursor.java",
+     32,
+     "put(\"com.android.calendar\", \"com.xiaomi.calendar\");"
     ]
    ],
-   "com.miui.securityadd": [
+   "com.miui.bugreport": [
     [
-     "com/miui/superpower/SuperPowerConst.java",
-     24,
-     "hashSet.add(\"com.xiaomi.calendar\");"
+     "com/xiaomi/push/service/as.java",
+     77,
+     "add(\"com.xiaomi.calendar\");"
+    ]
+   ],
+   "com.miui.home": [
+    [
+     "com/miui/home/launcher/widget/BaseWidgetsVerticalAdapter.java",
+     112,
+     "map.put(\"com.xiaomi.calendar\", 6);"
+    ],
+    [
+     "com/miui/home/model/core/LoaderCursor.java",
+     32,
+     "put(\"com.android.calendar\", \"com.xiaomi.calendar\");"
     ]
    ]
   }
@@ -4154,13 +4886,14 @@
   "code_ref_labels": [
    "com.miui.daemon"
   ],
-  "n_code_refs": 2,
+  "n_code_refs": 1,
   "manifest_refs": [
    "manifests/system_ext/app/CameraMind/CameraMind.apk.txt"
   ],
-  "xml_rc_refs": [
+  "tree_refs": [
    "tree/system_ext/etc/selinux/system_ext_seapp_contexts"
   ],
+  "xml_to_clean": [],
   "perm_users_kept": [],
   "n_perm_users": 0,
   "samples": {
@@ -4168,11 +4901,6 @@
     [
      "com/miui/daemon/mqsas/event/MQSEventManager.java",
      480,
-     "Utils.queryAppLogFileDescriptors(this.mContext, \"com.xiaomi.cameramind\");"
-    ],
-    [
-     "com/miui/daemon/mqsas/event/MQSEventManager.java",
-     544,
      "Utils.queryAppLogFileDescriptors(this.mContext, \"com.xiaomi.cameramind\");"
     ]
    ]
@@ -4184,13 +4912,24 @@
   "tier": "T1",
   "signed_by": "platform",
   "uid": "",
-  "code_ref_labels": [],
-  "n_code_refs": 0,
+  "code_ref_labels": [
+   "com.xiaomi.mi_connect_service"
+  ],
+  "n_code_refs": 1,
   "manifest_refs": [],
-  "xml_rc_refs": [],
+  "tree_refs": [],
+  "xml_to_clean": [],
   "perm_users_kept": [],
   "n_perm_users": 0,
-  "samples": {}
+  "samples": {
+   "com.xiaomi.mi_connect_service": [
+    [
+     "com/xiaomi/continuity/report/NetBusReporter.java",
+     59,
+     "String metaData = getMetaData(mContext, \"com.xiaomi.continuity.sdkapp\", \"com.xiaomi.continuity.sdkapp.VERSION_NAME\");"
+    ]
+   ]
+  }
  },
  {
   "target": "com.xiaomi.discover",
@@ -4201,15 +4940,21 @@
   "code_ref_labels": [
    "com.android.provision",
    "com.android.settings",
+   "com.mi.android.globallauncher",
+   "com.miui.android.fashiongallery",
+   "com.miui.bugreport",
+   "com.miui.home",
+   "com.miui.notes",
    "com.miui.securityadd",
    "miui-framework",
    "miui-services"
   ],
-  "n_code_refs": 13,
+  "n_code_refs": 25,
   "manifest_refs": [
    "manifests/product/app/MIUIThemeManagerGlobal/MIUIThemeManagerGlobal.apk.txt"
   ],
-  "xml_rc_refs": [],
+  "tree_refs": [],
+  "xml_to_clean": [],
   "perm_users_kept": [],
   "n_perm_users": 0,
   "samples": {
@@ -4227,40 +4972,47 @@
      "private static final String[] PACKAGE_ARRAY = {CalendarSyncInfoProvider.AUTHORITY, \"com.xiaomi.calendar\", \"com.miui.videoplayer\", \"com.android.updater"
     ]
    ],
-   "com.miui.securityadd": [
-    [
-     "com/market/sdk/DiscoverUpdateManager.java",
-     21,
-     "private static final String SETTINGS_DISCOVER_AUTO_UPDATE = \"com.xiaomi.discover.auto_update_enabled\";"
-    ],
+   "com.mi.android.globallauncher": [
     [
      "com/market/sdk/DiscoverUpdateManager.java",
      22,
-     "private static final String SETTINGS_DISCOVER_METERED_UPDATE_ANSWERED = \"com.xiaomi.discover.metered_update_answered\";"
-    ]
-   ],
-   "miui-framework": [
-    [
-     "android/provider/MiuiSettings.java",
-     77,
-     "private static final String DISCOVER_AUTO_UPDATE_ENABLED = \"com.xiaomi.discover.auto_update_enabled\";"
+     "private static final String SETTINGS_DISCOVER_AUTO_UPDATE = \"com.xiaomi.discover.auto_update_enabled\";"
     ],
     [
-     "android/provider/MiuiSettings.java",
-     78,
-     "private static final String DISCOVER_METERED_SYSTEM_UPDATE_CONFIRM_NEEDED_BY_REGION = \"com.xiaomi.discover.metered_system_update_confirm_needed_by_reg"
+     "com/market/sdk/MarketManager.java",
+     36,
+     "public static final String COM_XIAOMI_DISCOVER = \"com.xiaomi.discover\";"
     ]
    ],
-   "miui-services": [
+   "com.miui.android.fashiongallery": [
     [
-     "com/android/server/pm/PackageManagerServiceImpl.java",
-     308,
-     "sInstallerSetForMMS.add(\"com.xiaomi.discover\");"
+     "com/market/sdk/f.java",
+     36,
+     "return miuix.os.a.a ? \"com.xiaomi.discover\" : \"com.xiaomi.market\";"
+    ]
+   ],
+   "com.miui.bugreport": [
+    [
+     "com/market/sdk/DiscoverUpdateManager.java",
+     14,
+     "private final Uri f14414a = Uri.parse(\"content://com.xiaomi.discover.preferences\");"
     ],
     [
-     "com/android/server/pm/PackageManagerServiceImpl.java",
-     370,
-     "sSilentlyUninstallPackages.add(\"com.xiaomi.discover\");"
+     "com/market/sdk/MarketManager.java",
+     158,
+     "return Build.a() ? \"com.xiaomi.discover\" : \"com.xiaomi.market\";"
+    ]
+   ],
+   "com.miui.home": [
+    [
+     "com/market/sdk/DiscoverUpdateManager.java",
+     22,
+     "private static final String SETTINGS_DISCOVER_AUTO_UPDATE = \"com.xiaomi.discover.auto_update_enabled\";"
+    ],
+    [
+     "com/market/sdk/MarketManager.java",
+     36,
+     "public static final String COM_XIAOMI_DISCOVER = \"com.xiaomi.discover\";"
     ]
    ]
   }
@@ -4271,18 +5023,31 @@
   "tier": "T2",
   "signed_by": "platform",
   "uid": "android.uid.phone",
-  "code_ref_labels": [],
-  "n_code_refs": 0,
+  "code_ref_labels": [
+   "com.android.phone"
+  ],
+  "n_code_refs": 1,
   "manifest_refs": [
    "manifests/system_ext/priv-app/Entitlement/Entitlement.apk.txt"
   ],
-  "xml_rc_refs": [
+  "tree_refs": [
    "tree/mi_ext/product/etc/cust_features/cust_features.xml",
+   "tree/system_ext/etc/permissions/privapp-permissions-miui-system-ext.xml"
+  ],
+  "xml_to_clean": [
    "tree/system_ext/etc/permissions/privapp-permissions-miui-system-ext.xml"
   ],
   "perm_users_kept": [],
   "n_perm_users": 0,
-  "samples": {}
+  "samples": {
+   "com.android.phone": [
+    [
+     "com/android/phone/MiuiPhoneReceiver.java",
+     1006,
+     "intent2.setPackage(\"com.xiaomi.entitlement.o2\");"
+    ]
+   ]
+  }
  },
  {
   "target": "com.xiaomi.finddevice",
@@ -4291,24 +5056,42 @@
   "signed_by": "platform",
   "uid": "android.uid.finddevice",
   "code_ref_labels": [
+   "com.android.deskclock",
    "com.android.htmlviewer",
+   "com.android.intentresolver",
+   "com.android.phone",
    "com.android.provision",
    "com.android.settings",
+   "com.android.updater",
+   "com.mi.android.globallauncher",
+   "com.milink.service",
+   "com.miui.android.fashiongallery",
+   "com.miui.bugreport",
    "com.miui.daemon",
+   "com.miui.home",
    "com.miui.misightservice",
+   "com.miui.notes",
+   "com.miui.notification",
    "com.miui.powerkeeper",
+   "com.miui.screenshot",
    "com.miui.securityadd",
    "com.miui.securitycenter",
    "com.miui.securitycore",
    "com.miui.vsimcore",
    "com.qualcomm.location",
+   "com.xiaomi.mi_connect_service",
+   "com.xiaomi.micloud.sdk",
    "miui-framework",
-   "miui-services"
+   "miui-services",
+   "services"
   ],
-  "n_code_refs": 36,
+  "n_code_refs": 59,
   "manifest_refs": [],
-  "xml_rc_refs": [
+  "tree_refs": [
    "tree/mi_ext/product/etc/cust_features/cust_features.xml",
+   "tree/system_ext/etc/permissions/privapp-permissions-miui-system-ext.xml"
+  ],
+  "xml_to_clean": [
    "tree/system_ext/etc/permissions/privapp-permissions-miui-system-ext.xml"
   ],
   "perm_users_kept": [
@@ -4321,11 +5104,37 @@
   ],
   "n_perm_users": 6,
   "samples": {
+   "com.android.deskclock": [
+    [
+     "com/xiaomi/onetrack/util/u.java",
+     24,
+     "c.add(\"com.xiaomi.finddevice\");"
+    ]
+   ],
    "com.android.htmlviewer": [
     [
      "com/xiaomi/onetrack/util/w.java",
      25,
      "c.add(\"com.xiaomi.finddevice\");"
+    ]
+   ],
+   "com.android.intentresolver": [
+    [
+     "com/xiaomi/onetrack/util/v.java",
+     25,
+     "c.add(\"com.xiaomi.finddevice\");"
+    ]
+   ],
+   "com.android.phone": [
+    [
+     "com/ot/pubsub/util/p.java",
+     24,
+     "c.add(\"com.xiaomi.finddevice\");"
+    ],
+    [
+     "miui/cloud/finddevice/FindDeviceStatusManager.java",
+     14,
+     "public static final String LAST_STATUS_CHANGED_ACTION = \"com.xiaomi.finddevice.action.LAST_STATUS_CHANGED\";"
     ]
    ],
    "com.android.provision": [
@@ -4347,33 +5156,9 @@
      "Intent intent2 = new Intent(\"com.xiaomi.finddevice.action.BIND_SECURITY_DEVICE_CREDENTIAL\");"
     ],
     [
-     "com/xiaomi/security/devicecredential/SecurityDeviceCredentialAbility.java",
-     30,
-     "intent2.setPackage(\"com.xiaomi.finddevice\");"
-    ]
-   ],
-   "com.miui.daemon": [
-    [
-     "com/ot/pubsub/util/q.java",
-     24,
-     "c.add(\"com.xiaomi.finddevice\");"
-    ],
-    [
-     "com/xiaomi/onetrack/util/v.java",
-     24,
-     "c.add(\"com.xiaomi.finddevice\");"
-    ]
-   ],
-   "com.miui.misightservice": [
-    [
-     "com/ot/pubsub/util/p.java",
-     30,
-     "f4261c.add(\"com.xiaomi.finddevice\");"
-    ],
-    [
-     "com/xiaomi/onetrack/util/v.java",
-     30,
-     "f5347c.add(\"com.xiaomi.finddevice\");"
+     "miui/cloud/finddevice/FindDeviceStatusManager.java",
+     14,
+     "public static final String LAST_STATUS_CHANGED_ACTION = \"com.xiaomi.finddevice.action.LAST_STATUS_CHANGED\";"
     ]
    ]
   }
@@ -4386,12 +5171,18 @@
   "uid": "",
   "code_ref_labels": [
    "com.android.provision",
+   "com.mi.android.globallauncher",
+   "com.miui.android.fashiongallery",
+   "com.miui.bugreport",
+   "com.miui.home",
+   "com.miui.notes",
    "com.miui.securityadd",
    "com.miui.securitycore"
   ],
-  "n_code_refs": 3,
+  "n_code_refs": 10,
   "manifest_refs": [],
-  "xml_rc_refs": [],
+  "tree_refs": [],
+  "xml_to_clean": [],
   "perm_users_kept": [],
   "n_perm_users": 0,
   "samples": {
@@ -4402,18 +5193,49 @@
      "map.put(\"com.xiaomi.glgm\", bool);"
     ]
    ],
-   "com.miui.securityadd": [
+   "com.mi.android.globallauncher": [
     [
      "com/market/sdk/EnableStateManager.java",
      64,
      "sEnableStateControlledPkgList.add(\"com.xiaomi.glgm\");"
     ]
    ],
-   "com.miui.securitycore": [
+   "com.miui.android.fashiongallery": [
     [
-     "u5/m.java",
-     73,
-     "arrayList.add(\"com.xiaomi.glgm\");"
+     "com/mict/Constants.java",
+     11,
+     "public static final String GAME_CENTER_PKG = \"com.xiaomi.glgm\";"
+    ],
+    [
+     "com/mict/instantweb/preloader/realtime/RealtimeDataLoader.java",
+     45,
+     "case \"com.xiaomi.glgm\":"
+    ]
+   ],
+   "com.miui.bugreport": [
+    [
+     "com/market/sdk/EnableStateManager.java",
+     96,
+     "f14439f.add(\"com.xiaomi.glgm\");"
+    ],
+    [
+     "com/xiaomi/push/service/as.java",
+     46,
+     "add(\"com.xiaomi.glgm\");"
+    ]
+   ],
+   "com.miui.home": [
+    [
+     "com/market/sdk/EnableStateManager.java",
+     64,
+     "sEnableStateControlledPkgList.add(\"com.xiaomi.glgm\");"
+    ]
+   ],
+   "com.miui.notes": [
+    [
+     "com/market/sdk/EnableStateManager.java",
+     64,
+     "sEnableStateControlledPkgList.add(\"com.xiaomi.glgm\");"
     ]
    ]
   }
@@ -4426,6 +5248,7 @@
   "uid": "android.uid.system",
   "code_ref_labels": [
    "NetworkBoost",
+   "com.android.phone",
    "com.android.provision",
    "com.android.settings",
    "com.android.systemui",
@@ -4437,15 +5260,16 @@
    "miui-services",
    "miui-wifi-service"
   ],
-  "n_code_refs": 37,
+  "n_code_refs": 34,
   "manifest_refs": [
    "manifests/product/priv-app/MIUISecurityCenterGlobal/MIUISecurityCenterGlobal.apk.txt",
    "manifests/system_ext/app/PowerKeeper/PowerKeeper.apk.txt",
    "manifests/system_ext/priv-app/Settings/Settings.apk.txt"
   ],
-  "xml_rc_refs": [
+  "tree_refs": [
    "tree/system_ext/etc/selinux/system_ext_seapp_contexts"
   ],
+  "xml_to_clean": [],
   "perm_users_kept": [
    "com.android.mms"
   ],
@@ -4456,11 +5280,13 @@
      "com/xiaomi/NetworkBoost/StatusManager.java",
      46,
      "import com.xiaomi.joyose.IJoyoseInterface;"
-    ],
+    ]
+   ],
+   "com.android.phone": [
     [
-     "com/xiaomi/NetworkBoost/StatusManager.java",
-     47,
-     "import com.xiaomi.joyose.IMiGameBoosterCallback;"
+     "com/android/phone/NetworkMetricsController.java",
+     70,
+     "import com.xiaomi.joyose.IJoyoseInterface;"
     ]
    ],
    "com.android.provision": [
@@ -4489,9 +5315,9 @@
      "import com.xiaomi.joyose.IGameStatusChangeCallback;"
     ],
     [
-     "com/android/wm/shell/multitasking/miuifreeform/miuiminifocus/MiuiMiniInfoController.java",
-     36,
-     "import com.xiaomi.joyose.IJoyoseInterface;"
+     "com/xiaomi/joyose/IGameStatusChangeCallback.java",
+     1,
+     "package com.xiaomi.joyose;"
     ]
    ],
    "com.miui.powerkeeper": [
@@ -4515,12 +5341,19 @@
   "signed_by": "platform",
   "uid": "android.uid.system",
   "code_ref_labels": [
+   "com.android.phone",
    "com.android.provision",
+   "com.mi.android.globallauncher",
+   "com.milink.service",
+   "com.miui.bugreport",
    "com.miui.daemon",
+   "com.miui.home",
+   "com.miui.notes",
    "com.miui.securitycenter",
+   "com.xiaomi.trustservice",
    "miui-framework"
   ],
-  "n_code_refs": 11,
+  "n_code_refs": 24,
   "manifest_refs": [
    "manifests/product/app/MiLinkOS3GlobalLiteV1/MiLinkOS3GlobalLiteV1.apk.txt",
    "manifests/product/app/MiTrustService/MiTrustService.apk.txt",
@@ -4529,7 +5362,8 @@
    "manifests/product/priv-app/MiuiCamera/MiuiCamera.apk.txt",
    "manifests/product/priv-app/MIUISecurityCenterGlobal/MIUISecurityCenterGlobal.apk.txt"
   ],
-  "xml_rc_refs": [],
+  "tree_refs": [],
+  "xml_to_clean": [],
   "perm_users_kept": [
    "com.milink.service",
    "com.xiaomi.trustservice",
@@ -4542,6 +5376,18 @@
   ],
   "n_perm_users": 8,
   "samples": {
+   "com.android.phone": [
+    [
+     "com/android/services/telephony/relay/phonecall/RelayUtils.java",
+     266,
+     "ApplicationInfo applicationInfo = context.getPackageManager().getApplicationInfo(\"com.xiaomi.mi_connect_service\", 128);"
+    ],
+    [
+     "com/xiaomi/dist/statusbar/StatusBarController.java",
+     25,
+     "Uri uri = Uri.parse(\"content://com.xiaomi.lyra/conn_status\");"
+    ]
+   ],
    "com.android.provision": [
     [
      "com/android/provision/Utils.java",
@@ -4552,6 +5398,32 @@
      "com/xiaomi/idm/api/IDMBase$mConnection$1.java",
      8,
      "import com.xiaomi.mi_connect_service.IMiConnect;"
+    ]
+   ],
+   "com.mi.android.globallauncher": [
+    [
+     "com/xiaomi/mirror/onehop/OneHopHelper.java",
+     31,
+     "private static final String PACKAGE_LYRA = \"com.xiaomi.mi_connect_service\";"
+    ]
+   ],
+   "com.milink.service": [
+    [
+     "com/milink/kit/lock/LockContract.java",
+     12,
+     "public static final String AUTHORITY_IN_LYRA = \"lock.milink.com\";"
+    ],
+    [
+     "com/milink/server/authorization/a.java",
+     38,
+     "return c(contextN, \"com.xiaomi.mi_connect_service\");"
+    ]
+   ],
+   "com.miui.bugreport": [
+    [
+     "com/miui/bugreport/service/BugreportGenerateService.java",
+     203,
+     "int iJ = com.miui.bugreport.util.Utils.J(BugreportApp.k(), \"com.xiaomi.mi_connect_service\");"
     ]
    ],
    "com.miui.daemon": [
@@ -4565,25 +5437,6 @@
      178,
      "JE_Foreground_BLACKLIST = Arrays.asList(\"com.miui.powerkeeper\", \"com.xiaomi.misettings\", \"com.xiaomi.mi_connect_service\");"
     ]
-   ],
-   "com.miui.securitycenter": [
-    [
-     "com/xiaomi/continuity/networking/NetworkingManager.java",
-     26,
-     "private static final String PACKAGE_NAME = \"com.xiaomi.mi_connect_service\";"
-    ],
-    [
-     "com/xiaomi/continuity/networking/NetworkingManager.java",
-     91,
-     "intent.setPackage(\"com.xiaomi.mi_connect_service\");"
-    ]
-   ],
-   "miui-framework": [
-    [
-     "android/app/AppOpsManagerInjector.java",
-     127,
-     "sAllowAutoStartPkgs.add(\"com.xiaomi.mi_connect_service\");"
-    ]
    ]
   }
  },
@@ -4593,12 +5446,15 @@
   "tier": "T2",
   "signed_by": "platform",
   "uid": "",
-  "code_ref_labels": [],
-  "n_code_refs": 0,
+  "code_ref_labels": [
+   "com.android.deskclock"
+  ],
+  "n_code_refs": 1,
   "manifest_refs": [
    "manifests/system_ext/priv-app/RtMiCloudSDK/RtMiCloudSDK.apk.txt"
   ],
-  "xml_rc_refs": [],
+  "tree_refs": [],
+  "xml_to_clean": [],
   "perm_users_kept": [
    "com.android.contacts",
    "com.android.mms",
@@ -4614,7 +5470,15 @@
    "com.android.providers.contacts"
   ],
   "n_perm_users": 14,
-  "samples": {}
+  "samples": {
+   "com.android.deskclock": [
+    [
+     "com/xiaomi/micloudsdk/utils/MiCloudRuntimeConstants.java",
+     19,
+     "public static final String MICLOUD_SETTINGS_PROVIDER = \"com.xiaomi.micloudsdk.provider.MiCloudSettingsProvider\";"
+    ]
+   ]
+  }
  },
  {
   "target": "com.xiaomi.midrop",
@@ -4623,20 +5487,60 @@
   "signed_by": "platform",
   "uid": "",
   "code_ref_labels": [
+   "com.mi.android.globallauncher",
+   "com.miui.bugreport",
+   "com.miui.home",
    "com.miui.securitycenter",
    "com.miui.securitycore",
    "miui-framework"
   ],
-  "n_code_refs": 6,
+  "n_code_refs": 11,
   "manifest_refs": [],
-  "xml_rc_refs": [
+  "tree_refs": [
    "tree/mi_ext/product/etc/miext_removable_apk_info.xml",
    "tree/product/etc/device_features/blaze.xml",
    "tree/product/etc/device_features/flame.xml"
   ],
+  "xml_to_clean": [],
   "perm_users_kept": [],
   "n_perm_users": 0,
   "samples": {
+   "com.mi.android.globallauncher": [
+    [
+     "com/miui/home/launcher/allapps/recommend/AppInfoLaunchCountComparator.java",
+     42,
+     "ComponentKey componentKey = new ComponentKey(new ComponentName(\"com.xiaomi.midrop\", \"com.xiaomi.midrop.HomeActivity\"), userHandleMyUserHandle);"
+    ],
+    [
+     "com/miui/home/settings/preInstall/UninstallAppUtils.java",
+     20,
+     "private static final String[] CORE_UNINSTALLED_SYSTEM_APP = {\"com.xiaomi.scanner\", \"com.miui.weather2\", \"com.miui.notes\", \"com.miui.compass\", \"com.miu"
+    ]
+   ],
+   "com.miui.bugreport": [
+    [
+     "com/xiaomi/miui/feedback/ui/util/ModuleHelper.java",
+     111,
+     "f18153c = new String[]{\"com.android.bluetooth\", \"com.android.quicksearchbox\", \"com.miui.gallery\", \"com.miui.player\", \"com.android.thememanager\", \"com."
+    ],
+    [
+     "com/xiaomi/push/service/as.java",
+     49,
+     "add(\"com.xiaomi.midrop\");"
+    ]
+   ],
+   "com.miui.home": [
+    [
+     "com/miui/home/launcher/allapps/recommend/AppInfoLaunchCountComparator.java",
+     42,
+     "ComponentKey componentKey = new ComponentKey(new ComponentName(\"com.xiaomi.midrop\", \"com.xiaomi.midrop.HomeActivity\"), userHandleMyUserHandle);"
+    ],
+    [
+     "com/miui/home/settings/preInstall/UninstallAppUtils.java",
+     20,
+     "private static final String[] CORE_UNINSTALLED_SYSTEM_APP = {\"com.xiaomi.scanner\", \"com.miui.weather2\", \"com.miui.notes\", \"com.miui.compass\", \"com.miu"
+    ]
+   ],
    "com.miui.securitycenter": [
     [
      "com/miui/appmanager/AppManageUtils.java",
@@ -4666,11 +5570,6 @@
      "miui/app/ToggleManager.java",
      95,
      "public static final String COMPONENT_NAME_MIDROP_STARTUP_RECEIVER = \"com.xiaomi.midrop.startup.StartupReceiver\";"
-    ],
-    [
-     "miui/app/ToggleManager.java",
-     107,
-     "public static final String PKG_NAME_MIDROP = \"com.xiaomi.midrop\";"
     ]
    ]
   }
@@ -4682,22 +5581,31 @@
   "signed_by": "platform",
   "uid": "",
   "code_ref_labels": [
+   "com.android.intentresolver",
+   "com.android.phone",
    "com.android.provision",
    "com.android.settings",
+   "com.lbe.security.miui",
+   "com.mi.android.globallauncher",
+   "com.miui.android.fashiongallery",
+   "com.miui.bugreport",
+   "com.miui.home",
+   "com.miui.notes",
    "com.miui.securityadd",
    "com.miui.securitycenter",
    "com.miui.securitycore",
    "miui-framework",
    "miui-services"
   ],
-  "n_code_refs": 22,
+  "n_code_refs": 40,
   "manifest_refs": [
    "manifests/product/app/MIUIThemeManagerGlobal/MIUIThemeManagerGlobal.apk.txt"
   ],
-  "xml_rc_refs": [
+  "tree_refs": [
    "tree/mi_ext/product/etc/cust_features/cust_features.xml",
    "tree/odm/etc/camera/cameraopt.json"
   ],
+  "xml_to_clean": [],
   "perm_users_kept": [
    "com.android.incallui",
    "com.android.contacts",
@@ -4714,6 +5622,20 @@
   ],
   "n_perm_users": 24,
   "samples": {
+   "com.android.intentresolver": [
+    [
+     "com/android/intentresolver/ResolverActivityStubImpl.java",
+     549,
+     "intent2.setPackage(\"com.xiaomi.mipicks\");"
+    ]
+   ],
+   "com.android.phone": [
+    [
+     "com/android/phone/FiveGCloudController.java",
+     80,
+     "private static final String[] DUAL_DATA_CONCURRENT_MODE_WHITE_LIST_DEFAULT = {\"com.android.providers.downloads.ui\", \"com.android.providers.downloads\","
+    ]
+   ],
    "com.android.provision": [
     [
      "com/android/provision/fragment/OtherSettingsFragment.java",
@@ -4721,9 +5643,9 @@
      "private static final String GET_APPS_PKG_NAME = \"com.xiaomi.mipicks\";"
     ],
     [
-     "com/android/provision/fragment/OtherSettingsFragment.java",
-     1001,
-     "} else if (Utils.judgeGetAppsEnable(ProvisionApplication.getContext(), \"com.xiaomi.mipicks\")) {"
+     "com/android/provision/utils/MiAppsHelper.java",
+     20,
+     "public static final String GET_APPS_PKG_NAME = \"com.xiaomi.mipicks\";"
     ]
    ],
    "com.android.settings": [
@@ -4733,40 +5655,23 @@
      "private static final String[] PACKAGE_ARRAY = {CalendarSyncInfoProvider.AUTHORITY, \"com.xiaomi.calendar\", \"com.miui.videoplayer\", \"com.android.updater"
     ]
    ],
-   "com.miui.securityadd": [
+   "com.lbe.security.miui": [
     [
-     "com/market/sdk/homeguide/AppstoreUserGuide.java",
-     118,
-     "int i2 = SettingsCompat.System.getInt(AppGlobal.getContext(), \"com.xiaomi.mipicks.need_show_user_guide_status\", -1);"
-    ],
-    [
-     "com/market/sdk/homeguide/AppstoreUserGuideService.java",
-     18,
-     "private static final String TARGET_PKG = \"com.xiaomi.mipicks\";"
+     "com/lbe/security/utility/NetUtil.java",
+     127,
+     "map.put(PARAM_KEY_MI_APPS, String.valueOf(PackageUtil.isInstalledPackage(application, \"com.xiaomi.mipicks\")));"
     ]
    ],
-   "com.miui.securitycenter": [
+   "com.mi.android.globallauncher": [
     [
-     "com/miui/appmanager/AppManagerMainActivity.java",
-     370,
-     "intent.setPackage(\"com.xiaomi.mipicks\");"
+     "com/market/pm/api/IMarketInstallerContract.java",
+     16,
+     "MARKET_PACKAGE = Build.IS_INTERNATIONAL_BUILD ? \"com.xiaomi.mipicks\" : \"com.xiaomi.market\";"
     ],
     [
-     "com/miui/appmanager/AppManageUtils.java",
-     204,
-     "f17246e = Build.IS_INTERNATIONAL_BUILD ? \"com.xiaomi.mipicks\" : \"com.xiaomi.market\";"
-    ]
-   ],
-   "com.miui.securitycore": [
-    [
-     "o4/a.java",
-     29,
-     "d.u(arrayList, \"com.miui.mipub\", \"com.miui.stepsprovider\", \"com.xiaomi.joyose\", \"com.xiaomi.mipicks\");"
-    ],
-    [
-     "u5/m.java",
-     52,
-     "androidx.activity.d.u(arrayList, \"com.miui.stepsprovider\", \"com.xiaomi.joyose\", \"com.xiaomi.mipicks\", \"com.miui.tsmclient\");"
+     "com/market/sdk/EnableStateManager.java",
+     62,
+     "sEnableStateControlledPkgList.add(\"com.xiaomi.mipicks\");"
     ]
    ]
   }
@@ -4778,19 +5683,33 @@
   "signed_by": "platform",
   "uid": "android.uid.system",
   "code_ref_labels": [
+   "com.android.phone",
    "miui-framework"
   ],
-  "n_code_refs": 1,
+  "n_code_refs": 5,
   "manifest_refs": [
    "manifests/system_ext/app/ModemTestBox/ModemTestBox.apk.txt"
   ],
-  "xml_rc_refs": [
+  "tree_refs": [
    "tree/odm/etc/camera/cameraopt.json",
    "tree/odm/etc/camera/cameraopt_reclaim.json"
   ],
+  "xml_to_clean": [],
   "perm_users_kept": [],
   "n_perm_users": 0,
   "samples": {
+   "com.android.phone": [
+    [
+     "com/android/phone/SpecialSimManager.java",
+     328,
+     "intent.setPackage(\"com.xiaomi.mtb\");"
+    ],
+    [
+     "com/android/phone/statistics/MiuiTelephonyStatistic.java",
+     1931,
+     "intent.setPackage(\"com.xiaomi.mtb\");"
+    ]
+   ],
    "miui-framework": [
     [
      "android/app/AppOpsManagerInjector.java",
@@ -4808,14 +5727,16 @@
   "uid": "",
   "code_ref_labels": [
    "com.android.settings",
+   "com.miui.bugreport",
    "com.miui.powerkeeper",
    "com.miui.securitycenter",
    "miui-framework",
    "miui-services"
   ],
-  "n_code_refs": 9,
+  "n_code_refs": 11,
   "manifest_refs": [],
-  "xml_rc_refs": [],
+  "tree_refs": [],
+  "xml_to_clean": [],
   "perm_users_kept": [],
   "n_perm_users": 0,
   "samples": {
@@ -4829,6 +5750,18 @@
      "com/android/settings/applications/SystemAppSettings.java",
      153,
      "this.mCls2SystemHeader.put(\"com.xiaomi.payment.MiliCenterEntryActivity\", getMiMoneyHeader());"
+    ]
+   ],
+   "com.miui.bugreport": [
+    [
+     "com/xiaomi/miui/feedback/ui/util/ModuleHelper.java",
+     111,
+     "f18153c = new String[]{\"com.android.bluetooth\", \"com.android.quicksearchbox\", \"com.miui.gallery\", \"com.miui.player\", \"com.android.thememanager\", \"com."
+    ],
+    [
+     "com/xiaomi/push/service/as.java",
+     31,
+     "add(\"com.xiaomi.payment\");"
     ]
    ],
    "com.miui.powerkeeper": [
@@ -4876,23 +5809,29 @@
    "com.android.htmlviewer",
    "com.android.settings",
    "com.android.systemui",
+   "com.mi.android.globallauncher",
+   "com.milink.service",
+   "com.miui.home",
    "com.miui.securityadd",
    "com.miui.securitycenter",
    "com.miui.securitycore",
    "miui-framework",
    "miui-services"
   ],
-  "n_code_refs": 23,
+  "n_code_refs": 32,
   "manifest_refs": [
    "manifests/product/priv-app/MiuiCamera/MiuiCamera.apk.txt"
   ],
-  "xml_rc_refs": [
+  "tree_refs": [
    "tree/mi_ext/product/etc/miext_removable_apk_info.xml",
    "tree/mi_ext/product/etc/cust_features/cust_features.xml",
    "tree/mi_ext/system/etc/permissions/signature-permission-miext.xml",
    "tree/product/etc/device_features/blaze.xml",
    "tree/product/etc/device_features/flame.xml",
    "tree/system_ext/etc/selinux/system_ext_seapp_contexts"
+  ],
+  "xml_to_clean": [
+   "tree/mi_ext/system/etc/permissions/signature-permission-miext.xml"
   ],
   "perm_users_kept": [
    "com.android.camera"
@@ -4913,9 +5852,9 @@
      "this.mContext.getPackageManager().getPackageInfo(\"com.xiaomi.scanner\", 1);"
     ],
     [
-     "com/android/settings/aon/VisualPerceptionSettings.java",
-     142,
-     "Uri uri = Uri.parse(\"mimarket://details?id=com.xiaomi.scanner&detailStyle=1\");"
+     "com/android/settings/aon/scanner/AonScannerSettings.java",
+     69,
+     "intent.setAction(\"com.xiaomi.scanner.receiver.START_AON\");"
     ]
    ],
    "com.android.systemui": [
@@ -4923,30 +5862,42 @@
      "com/miui/keyguard/biometrics/fod/item/QrCodeItem.java",
      29,
      "intent.setComponent(new ComponentName(\"com.xiaomi.scanner\", \"com.xiaomi.scanner.app.ScanActivity\"));"
-    ],
-    [
-     "com/miui/keyguard/biometrics/fod/item/QrCodeItem.java",
-     29,
-     "intent.setComponent(new ComponentName(\"com.xiaomi.scanner\", \"com.xiaomi.scanner.app.ScanActivity\"));"
     ]
    ],
-   "com.miui.securityadd": [
+   "com.mi.android.globallauncher": [
     [
-     "com/miui/superpower/AppSelectActivity.java",
-     206,
-     "arrayList2.add(\"com.xiaomi.scanner\");"
-    ]
-   ],
-   "com.miui.securitycenter": [
-    [
-     "com/miui/appmanager/AppManageUtils.java",
-     219,
-     "arrayList.add(\"com.xiaomi.scanner\");"
+     "com/miui/home/model/core/LauncherProvider.java",
+     2160,
+     "upgradeComponentName(sQLiteDatabase, new ComponentName(\"com.miui.barcodescanner\", \"com.miui.barcodescanner.activity.CaptureActivity\"), new ComponentNa"
     ],
     [
-     "com/miui/gamebooster/videobox/settings/VideoBoxAppManageActivity.java",
-     414,
-     "arrayList.add(\"com.xiaomi.scanner\");"
+     "com/miui/home/model/core/upgradelayout/UpgradeLayoutItemFactory.java",
+     15,
+     "private static String[] favoriteClassNameList = {\"com.xiaomi.shop.activity.MainTabActivity\", \"com.miui.video.HomeActivity\", \"com.xiaomi.gamecenter.ui."
+    ]
+   ],
+   "com.milink.service": [
+    [
+     "com/milink/client/ClientV2Controller.java",
+     1032,
+     "this.mServiceImpl.T(\"com.xiaomi.scanner\", dVar, 0);"
+    ],
+    [
+     "com/milink/server/C1611b.java",
+     231,
+     "if (\"com.xiaomi.scanner\".equals(this.f20956e)) {"
+    ]
+   ],
+   "com.miui.home": [
+    [
+     "com/miui/home/model/core/LauncherProvider.java",
+     2160,
+     "upgradeComponentName(sQLiteDatabase, new ComponentName(\"com.miui.barcodescanner\", \"com.miui.barcodescanner.activity.CaptureActivity\"), new ComponentNa"
+    ],
+    [
+     "com/miui/home/model/core/upgradelayout/UpgradeLayoutItemFactory.java",
+     15,
+     "private static String[] favoriteClassNameList = {\"com.xiaomi.shop.activity.MainTabActivity\", \"com.miui.video.HomeActivity\", \"com.xiaomi.gamecenter.ui."
     ]
    ]
   }
@@ -4958,27 +5909,42 @@
   "signed_by": "platform",
   "uid": "",
   "code_ref_labels": [
+   "com.android.deskclock",
    "com.android.htmlviewer",
    "com.android.provision",
    "com.android.settings",
+   "com.milink.service",
+   "com.miui.audiomonitor",
+   "com.miui.bugreport",
+   "com.miui.notes",
    "com.miui.powerkeeper",
+   "com.miui.screenshot",
    "com.miui.securityadd",
    "com.miui.securitycenter",
    "com.miui.securitycore",
+   "com.xiaomi.micloud.sdk",
    "miui-framework"
   ],
-  "n_code_refs": 11,
+  "n_code_refs": 22,
   "manifest_refs": [
    "manifests/mi_ext/product/priv-app/MiuiMmsGlobal/MiuiMmsGlobal.apk.txt"
   ],
-  "xml_rc_refs": [
+  "tree_refs": [
    "tree/mi_ext/product/etc/cust_features/cust_features.xml"
   ],
+  "xml_to_clean": [],
   "perm_users_kept": [
    "com.android.mms"
   ],
   "n_perm_users": 1,
   "samples": {
+   "com.android.deskclock": [
+    [
+     "miuix/android/content/SystemIntent.java",
+     39,
+     "public static final String ACTIVATE_SERVICE_HOST_PACKAGE_NEW = \"com.xiaomi.simactivate.service\";"
+    ]
+   ],
    "com.android.htmlviewer": [
     [
      "miuix/android/content/SystemIntent.java",
@@ -5000,24 +5966,14 @@
      "private static final String[] PACKAGE_ARRAY = {CalendarSyncInfoProvider.AUTHORITY, \"com.xiaomi.calendar\", \"com.miui.videoplayer\", \"com.android.updater"
     ]
    ],
-   "com.miui.powerkeeper": [
+   "com.milink.service": [
     [
-     "miui/provider/MiCloudSmsCmd.java",
-     82,
-     "intent.setPackage(\"com.xiaomi.simactivate.service\");"
-    ],
-    [
-     "miui/provider/MiCloudSmsCmd.java",
-     118,
-     "intent.setPackage(\"com.xiaomi.simactivate.service\");"
+     "com/xiaomi/simactivate/service/IPhoneNumService.java",
+     1,
+     "package com.xiaomi.simactivate.service;"
     ]
    ],
-   "com.miui.securityadd": [
-    [
-     "com/xiaomi/accountsdk/activate/b.java",
-     200,
-     "Intent intent = new Intent(\"com.xiaomi.simactivate.service.action.BIND\");"
-    ],
+   "com.miui.audiomonitor": [
     [
      "miuix/android/content/SystemIntent.java",
      39,
@@ -5033,36 +5989,67 @@
   "signed_by": "other",
   "uid": "",
   "code_ref_labels": [
+   "com.android.deskclock",
    "com.android.htmlviewer",
+   "com.android.intentresolver",
    "com.android.provision",
    "com.android.settings",
    "com.android.systemui",
+   "com.lbe.security.miui",
+   "com.mi.android.globallauncher",
+   "com.milink.service",
+   "com.miui.android.fashiongallery",
+   "com.miui.bugreport",
+   "com.miui.home",
+   "com.miui.notes",
+   "com.miui.notification",
    "com.miui.securityadd",
    "com.miui.securitycenter",
    "com.qualcomm.location",
+   "com.xiaomi.mi_connect_service",
    "miui-framework",
    "miui-services",
    "miui-wifi-service"
   ],
-  "n_code_refs": 23,
+  "n_code_refs": 44,
   "manifest_refs": [
    "manifests/product/app/MiLinkOS3GlobalLiteV1/MiLinkOS3GlobalLiteV1.apk.txt",
    "manifests/product/app/MIUISystemUIPlugin/MIUISystemUIPlugin.apk.txt",
    "manifests/product/data-app/MIUIDeskClockGlobal/MIUIDeskClockGlobal.apk.txt"
   ],
-  "xml_rc_refs": [
+  "tree_refs": [
    "tree/mi_ext/product/etc/miext_removable_apk_info.xml",
    "tree/odm/etc/camera/cameraopt.json",
    "tree/odm/etc/camera/cameraopt_reclaim.json",
    "tree/system_ext/etc/perf_pkgconfig.xml"
   ],
+  "xml_to_clean": [],
   "perm_users_kept": [],
   "n_perm_users": 0,
   "samples": {
+   "com.android.deskclock": [
+    [
+     "com/android/deskclock/AdditionUtil.java",
+     30,
+     "private static String MIHOME_PKG_NAME = \"com.xiaomi.smarthome\";"
+    ],
+    [
+     "com/android/deskclock/alarm/bedtime/MiHomeHelper.java",
+     13,
+     "import com.xiaomi.smarthome.binder.ICallback;"
+    ]
+   ],
    "com.android.htmlviewer": [
     [
      "com/xiaomi/onetrack/OneTrack.java",
      296,
+     "if (TextUtils.equals(a.e(), \"com.xiaomi.smarthome\")) {"
+    ]
+   ],
+   "com.android.intentresolver": [
+    [
+     "com/xiaomi/onetrack/OneTrack.java",
+     294,
      "if (TextUtils.equals(a.e(), \"com.xiaomi.smarthome\")) {"
     ]
    ],
@@ -5078,11 +6065,6 @@
      "com/android/settings/smarthome/SmartHomePreferenceManager.java",
      59,
      "return Build.IS_INTERNATIONAL_BUILD ? \"\" : \"com.xiaomi.smarthome/com.xiaomi.smarthome.controls.MiControlsProviderService\";"
-    ],
-    [
-     "com/android/settings/smarthome/SmartHomePreferenceManager.java",
-     59,
-     "return Build.IS_INTERNATIONAL_BUILD ? \"\" : \"com.xiaomi.smarthome/com.xiaomi.smarthome.controls.MiControlsProviderService\";"
     ]
    ],
    "com.android.systemui": [
@@ -5092,16 +6074,9 @@
      "if (PackageUtils.isAppInstalledForUser(getContext(), UserUtils.getCurrentUserId(), \"com.xiaomi.smarthome\")) {"
     ],
     [
-     "com/android/keyguard/WallpaperProvider.java",
-     112,
-     "Uri uri = Uri.parse(\"content://com.xiaomi.smarthome.ext_cp\");"
-    ]
-   ],
-   "com.miui.securityadd": [
-    [
-     "miuix/internal/util/UrlResolverHelper.java",
-     18,
-     "private static final String[] WHITE_PACKAGE_LIST = {\"com.xiaomi.channel\", \"com.duokan.reader\", \"com.duokan.hdreader\", \"com.duokan.fiction\", \"com.duoka"
+     "com/android/keyguard/widget/MiuiKeyguardMoveLeftControlCenterView.java",
+     86,
+     "str = \"com.xiaomi.smarthome\";"
     ]
    ]
   }
@@ -5113,18 +6088,22 @@
   "signed_by": "platform",
   "uid": "android.uid.system",
   "code_ref_labels": [
-   "com.android.systemui"
+   "com.android.systemui",
+   "com.milink.service",
+   "com.miui.notes",
+   "services"
   ],
-  "n_code_refs": 4,
+  "n_code_refs": 8,
   "manifest_refs": [
    "manifests/product/app/MiTrustService/MiTrustService.apk.txt"
   ],
-  "xml_rc_refs": [
+  "tree_refs": [
    "tree/system_ext/bin/init.rootpub.sh",
    "tree/system_ext/bin/init.rotatekey.sh",
    "tree/system_ext/bin/init.socid.sh",
    "tree/system_ext/etc/misight/ot_event.xml"
   ],
+  "xml_to_clean": [],
   "perm_users_kept": [],
   "n_perm_users": 0,
   "samples": {
@@ -5135,9 +6114,35 @@
      "import com.xiaomi.trustservice.remoteauthservice.IMiRemoteAuthUnlockUI;"
     ],
     [
-     "com/android/keyguard/CrossEndsUnlockController.java",
-     59,
-     "parcel.enforceInterface(\"com.xiaomi.trustservice.remoteauthservice.IMiRemoteAuthUnlockUICallback\");"
+     "com/xiaomi/trustservice/remoteauthservice/IMiRemoteAuthUnlockUI.java",
+     1,
+     "package com.xiaomi.trustservice.remoteauthservice;"
+    ]
+   ],
+   "com.milink.service": [
+    [
+     "com/miui/circulate/world/ui/connectivitysettings/c.java",
+     314,
+     "arrayList.add(\"com.xiaomi.trustservice\");"
+    ]
+   ],
+   "com.miui.notes": [
+    [
+     "com/xiaomi/security/miunifiedencrypt/MiUnifiedEncrypt.java",
+     10,
+     "import com.xiaomi.trustservice.unifiedencryptservice.AesKeyBag;"
+    ],
+    [
+     "com/xiaomi/trustservice/unifiedencryptservice/AesKeyBag.java",
+     1,
+     "package com.xiaomi.trustservice.unifiedencryptservice;"
+    ]
+   ],
+   "services": [
+    [
+     "com/android/server/biometrics/Utils.java",
+     295,
+     "return hasInternalPermission(context) && \"com.xiaomi.trustservice\".equals(str);"
     ]
    ]
   }
@@ -5149,22 +6154,38 @@
   "signed_by": "platform",
   "uid": "",
   "code_ref_labels": [
+   "com.android.deskclock",
    "com.android.htmlviewer",
+   "com.android.intentresolver",
    "com.android.provision",
    "com.android.settings",
    "com.android.systemui",
+   "com.lbe.security.miui",
+   "com.mi.android.globallauncher",
+   "com.milink.service",
+   "com.miui.android.fashiongallery",
+   "com.miui.audiomonitor",
+   "com.miui.bugreport",
    "com.miui.daemon",
+   "com.miui.home",
    "com.miui.misightservice",
+   "com.miui.notes",
+   "com.miui.notification",
    "com.miui.powerkeeper",
+   "com.miui.screenshot",
    "com.miui.securityadd",
    "com.miui.securitycenter",
    "com.miui.securitycore",
    "com.qualcomm.location",
+   "com.xiaomi.mi_connect_service",
+   "com.xiaomi.micloud.sdk",
+   "com.xiaomi.trustservice",
    "miui-framework",
    "miui-services",
-   "miui-wifi-service"
+   "miui-wifi-service",
+   "services"
   ],
-  "n_code_refs": 36,
+  "n_code_refs": 71,
   "manifest_refs": [
    "manifests/mi_ext/product/priv-app/MiuiMmsGlobal/MiuiMmsGlobal.apk.txt",
    "manifests/product/app/MiBugReportOS3Global/MiBugReportOS3Global.apk.txt",
@@ -5173,11 +6194,12 @@
    "manifests/product/priv-app/MiLauncherGlobal/MiLauncherGlobal.apk.txt",
    "manifests/product/priv-app/MiuiHome/MiuiHome.apk.txt"
   ],
-  "xml_rc_refs": [
+  "tree_refs": [
    "tree/mi_ext/product/etc/cust_features/cust_features.xml",
    "tree/odm/etc/camera/cameraopt.json",
    "tree/odm/etc/camera/cameraopt_reclaim.json"
   ],
+  "xml_to_clean": [],
   "perm_users_kept": [
    "com.miui.securityadd",
    "com.android.thememanager",
@@ -5188,6 +6210,18 @@
   ],
   "n_perm_users": 6,
   "samples": {
+   "com.android.deskclock": [
+    [
+     "com/xiaomi/micloudsdk/utils/MiCloudRuntimeConstants.java",
+     21,
+     "public static final String PERMANENT_MICLOUD_SETTINGS_PROVIDER = \"com.xiaomi.xmsf.provider.MiCloudSettingsProvider\";"
+    ],
+    [
+     "com/xiaomi/onetrack/api/a.java",
+     29,
+     "private static final Set<String> r = new HashSet(Arrays.asList(\"com.xiaomi.xmsf\", \"com.xiaomi.market\", \"com.miui.packageinstaller\"));"
+    ]
+   ],
    "com.android.htmlviewer": [
     [
      "miuix/android/content/MiuiIntent.java",
@@ -5198,6 +6232,13 @@
      "miuix/android/content/SystemIntent.java",
      38,
      "public static final String ACTIVATE_SERVICE_HOST_PACKAGE = \"com.xiaomi.xmsf\";"
+    ]
+   ],
+   "com.android.intentresolver": [
+    [
+     "com/xiaomi/onetrack/api/a.java",
+     30,
+     "private static final Set r = new HashSet(Arrays.asList(\"com.xiaomi.xmsf\", \"com.xiaomi.market\", \"com.miui.packageinstaller\"));"
     ]
    ],
    "com.android.provision": [
@@ -5225,18 +6266,6 @@
      221,
      "if ((callingUid == 0 || callingUid != MiuiBaseNotifUtil.getPackageUid(context7, \"com.xiaomi.xmsf\")) && !MiuiBaseNotifUtil.isUidSystem(Binder.getCallin"
     ]
-   ],
-   "com.miui.daemon": [
-    [
-     "com/miui/daemon/performance/statistics/notifications/NotificationUtils.java",
-     56,
-     "if (TextUtils.isEmpty(packageName) || !\"com.xiaomi.xmsf\".equals(str)) {"
-    ],
-    [
-     "com/xiaomi/onetrack/api/a.java",
-     29,
-     "private static final Set<String> r = new HashSet(Arrays.asList(\"com.xiaomi.xmsf\", \"com.xiaomi.market\", \"com.miui.packageinstaller\"));"
-    ]
    ]
   }
  },
@@ -5246,12 +6275,23 @@
   "tier": "T3",
   "signed_by": "platform",
   "uid": "",
-  "code_ref_labels": [],
-  "n_code_refs": 0,
+  "code_ref_labels": [
+   "miui-services"
+  ],
+  "n_code_refs": 1,
   "manifest_refs": [],
-  "xml_rc_refs": [],
+  "tree_refs": [],
+  "xml_to_clean": [],
   "perm_users_kept": [],
   "n_perm_users": 0,
-  "samples": {}
+  "samples": {
+   "miui-services": [
+    [
+     "com/miui/server/greeze/AurogonImmobulusMode.java",
+     162,
+     "private List<String> mLocalAllowList = new ArrayList(Arrays.asList(\"android.uid.shared\", SplashScreenServiceDelegate.SPLASHSCREEN_PACKAGE, \"com.androi"
+    ]
+   ]
+  }
  }
 ]

@@ -1,0 +1,128 @@
+targets 86 tokens 627
+  scanned MiuiBooster (10 files, 0s)
+  scanned NetworkBoost (108 files, 0s)
+  scanned com.android.deskclock (7750 files, 3s)
+  scanned com.android.htmlviewer (11620 files, 5s)
+  scanned com.android.intentresolver (15049 files, 6s)
+  scanned com.android.networkstack.overlay.miui (15049 files, 6s)
+  scanned com.android.phone (18213 files, 8s)
+  scanned com.android.provision (20574 files, 9s)
+  scanned com.android.settings (36122 files, 17s)
+  scanned com.android.storagemanager (37770 files, 17s)
+  scanned com.android.systemui (58280 files, 28s)
+  scanned com.android.updater (61365 files, 29s)
+  scanned com.lbe.security.miui (63306 files, 30s)
+  scanned com.mi.android.globallauncher (70246 files, 32s)
+  scanned com.milink.service (85213 files, 37s)
+  scanned com.miui.android.fashiongallery (110512 files, 45s)
+  scanned com.miui.audiomonitor (113389 files, 47s)
+  scanned com.miui.bugreport (122986 files, 49s)
+  scanned com.miui.daemon (124808 files, 50s)
+  scanned com.miui.guardprovider (129132 files, 51s)
+  scanned com.miui.home (135977 files, 54s)
+  scanned com.miui.misightservice (138166 files, 55s)
+  scanned com.miui.notes (151777 files, 61s)
+  scanned com.miui.notification (155293 files, 62s)
+  scanned com.miui.powerkeeper (156466 files, 63s)
+  scanned com.miui.screenrecorder (157965 files, 64s)
+  scanned com.miui.screenshot (161742 files, 65s)
+  scanned com.miui.securityadd (167808 files, 67s)
+  scanned com.miui.securitycenter (192012 files, 75s)
+  scanned com.miui.securitycore (195193 files, 76s)
+  scanned com.miui.vsimcore (195654 files, 76s)
+  scanned com.qualcomm.location (196080 files, 76s)
+  scanned com.qualcomm.qti.qms.service.connectionsecurity (197427 files, 77s)
+  scanned com.xiaomi.cameramind (198021 files, 77s)
+  scanned com.xiaomi.entitlement.o2 (198130 files, 77s)
+  scanned com.xiaomi.hypercomm (198418 files, 77s)
+  scanned com.xiaomi.mi_connect_service (209168 files, 81s)
+  scanned com.xiaomi.micloud.sdk (209309 files, 81s)
+  scanned com.xiaomi.mtb (209716 files, 81s)
+  scanned com.xiaomi.trustservice (211239 files, 81s)
+  scanned miui-framework (212846 files, 82s)
+  scanned miui-services (214881 files, 84s)
+  scanned miui-wifi-service (215450 files, 84s)
+  scanned services (221660 files, 88s)
+RESULT targets 86  no dependents found (code/manifest/permission): 6
+  clean REMOVE 6  clean DISABLE/STUB/HOLD 0
+  T2 REMOVE  cn.wps.xiaomi.abroad.lite                code=['com.miui.securitycore'] manifests=0 perm_users=0
+  T2 STUB    com.android.intentresolver               code=['com.android.settings', 'com.mi.android.globallauncher', 'com.miui.home', 'com.miui.notes'] manifests=1 perm_users=0
+  T2 REMOVE  com.android.providers.downloads.ui       code=['NetworkBoost', 'com.android.phone', 'com.android.settings', 'com.mi.android.globallauncher'] manifests=0 perm_users=0
+  T2 REMOVE  com.android.soundrecorder                code=['com.android.intentresolver', 'com.android.settings', 'com.lbe.security.miui', 'com.mi.android.globallauncher'] manifests=2 perm_users=4
+  T2 DISABLE com.android.updater                      code=['com.android.deskclock', 'com.android.htmlviewer', 'com.android.intentresolver', 'com.android.phone'] manifests=6 perm_users=11
+  T2 REMOVE  com.bsp.logmanager                       code=['com.miui.bugreport'] manifests=0 perm_users=1
+  T1 REMOVE  com.facebook.appmanager                  code=['com.miui.securitycenter', 'miui-framework'] manifests=0 perm_users=0
+  T1 REMOVE  com.facebook.services                    code=['com.miui.securitycenter', 'miui-services'] manifests=0 perm_users=0
+  T1 REMOVE  com.facebook.system                      code=['com.miui.securitycenter', 'miui-services'] manifests=0 perm_users=0
+  T1 REMOVE  com.goodix.gftest                        code=['miui-framework'] manifests=0 perm_users=0
+  OPTREMOVE  com.google.android.apps.docs             code=['com.miui.powerkeeper', 'com.miui.securitycenter', 'com.miui.securitycore', 'miui-framework'] manifests=1 perm_users=0
+  OPTREMOVE  com.google.android.apps.maps             code=['com.android.phone', 'com.mi.android.globallauncher', 'com.miui.home', 'com.miui.powerkeeper'] manifests=6 perm_users=1
+  OPTREMOVE  com.google.android.apps.photos           code=['com.android.settings', 'com.mi.android.globallauncher', 'com.miui.bugreport', 'com.miui.home'] manifests=3 perm_users=0
+  OPTREMOVE  com.google.android.apps.tachyon          code=['com.miui.audiomonitor', 'miui-framework'] manifests=1 perm_users=0
+  OPTREMOVE  com.google.android.apps.youtube.music    code=['miui-framework', 'miui-services'] manifests=0 perm_users=0
+  OPTREMOVE  com.google.android.gm                    code=['com.android.phone', 'com.android.settings', 'com.mi.android.globallauncher', 'com.miui.home'] manifests=3 perm_users=1
+  OPTREMOVE  com.google.android.printservice.recommendation code=['com.android.provision', 'com.miui.powerkeeper', 'com.miui.securitycenter', 'miui-services'] manifests=0 perm_users=0
+  OPTREMOVE  com.google.android.videos                code=['com.miui.powerkeeper', 'com.miui.securitycenter', 'com.miui.securitycore', 'miui-framework'] manifests=0 perm_users=0
+  OPTREMOVE  com.google.android.youtube               code=['NetworkBoost', 'com.android.phone', 'com.android.settings', 'com.mi.android.globallauncher'] manifests=1 perm_users=0
+  T2 REMOVE  com.indus.appstore                       code=['com.miui.securitycenter', 'miui-framework'] manifests=0 perm_users=0
+  T3 STUB    com.lbe.security.miui                    code=['com.android.deskclock', 'com.android.settings', 'com.mi.android.globallauncher', 'com.miui.audiomonitor'] manifests=2 perm_users=6
+  T2 REMOVE  com.longcheertel.cit                     code=['com.miui.securitycenter'] manifests=0 perm_users=0
+  T2 REMOVE  com.mi.android.globalFileexplorer        code=['com.android.intentresolver', 'com.android.settings', 'com.android.systemui', 'com.android.updater'] manifests=0 perm_users=15
+  T2 REMOVE  com.mi.appfinder                         code=['com.mi.android.globallauncher', 'com.miui.home', 'com.miui.notes', 'miui-services'] manifests=2 perm_users=2
+  T2 REMOVE  com.mi.global.shop                       code=['com.android.settings', 'com.miui.bugreport', 'com.miui.securitycore', 'miui-framework'] manifests=1 perm_users=72
+  T2 REMOVE  com.mi.globalminusscreen                 code=['com.mi.android.globallauncher', 'com.miui.android.fashiongallery', 'com.miui.home', 'com.miui.notes'] manifests=0 perm_users=0
+  T2 DISABLE com.milink.service                       code=['com.android.phone', 'com.android.settings', 'com.android.systemui', 'com.mi.android.globallauncher'] manifests=4 perm_users=7
+  T2 REMOVE  com.miui.analytics                       code=['NetworkBoost', 'com.android.deskclock', 'com.android.htmlviewer', 'com.android.intentresolver'] manifests=6 perm_users=5
+  T2 DISABLE com.miui.android.fashiongallery          code=['com.android.provision', 'com.android.settings', 'com.android.systemui', 'com.mi.android.globallauncher'] manifests=3 perm_users=0
+  T2 DISABLE com.miui.audiomonitor                    code=['com.android.phone', 'com.android.settings', 'com.miui.securitycenter', 'miui-framework'] manifests=3 perm_users=3
+  T2 REMOVE  com.miui.backup                          code=['com.android.deskclock', 'com.android.settings', 'com.mi.android.globallauncher', 'com.miui.home'] manifests=1 perm_users=1
+  T2 DISABLE com.miui.bugreport                       code=['com.android.deskclock', 'com.android.settings', 'com.android.systemui', 'com.android.updater'] manifests=6 perm_users=21
+  T2 REMOVE  com.miui.cleaner                         code=['com.android.updater', 'com.miui.securitycenter', 'com.miui.securitycore', 'miui-services'] manifests=1 perm_users=0
+  T2 REMOVE  com.miui.cloudbackup                     code=['com.android.provision', 'com.mi.android.globallauncher', 'com.miui.bugreport', 'com.miui.home'] manifests=0 perm_users=0
+  T2 REMOVE  com.miui.cloudservice                    code=['com.android.phone', 'com.android.provision', 'com.android.settings', 'com.android.updater'] manifests=0 perm_users=6
+  T1 REMOVE  com.miui.compass                         code=['com.mi.android.globallauncher', 'com.miui.bugreport', 'com.miui.home', 'com.miui.securityadd'] manifests=0 perm_users=0
+  T3 HOLD    com.miui.daemon                          code=['com.android.provision', 'com.android.settings', 'com.mi.android.globallauncher', 'com.miui.bugreport'] manifests=1 perm_users=0
+  T2 REMOVE  com.miui.extraphoto                      code=['miui-framework'] manifests=0 perm_users=0
+  T1 REMOVE  com.miui.fm                              code=['com.mi.android.globallauncher', 'com.miui.bugreport', 'com.miui.home', 'com.miui.securitycenter'] manifests=0 perm_users=0
+  T1 REMOVE  com.miui.fmservice                       code=['com.lbe.security.miui', 'com.mi.android.globallauncher', 'com.miui.home', 'com.miui.securitycenter'] manifests=0 perm_users=0
+  T2 REMOVE  com.miui.gallery                         code=['com.android.deskclock', 'com.android.htmlviewer', 'com.android.intentresolver', 'com.android.phone'] manifests=6 perm_users=10
+  T2 REMOVE  com.miui.global.packageinstaller         code=['com.android.provision', 'com.miui.securityadd', 'com.miui.securitycenter', 'miui-services'] manifests=0 perm_users=1
+  T3 HOLD    com.miui.guardprovider                   code=['com.android.deskclock', 'com.lbe.security.miui', 'com.miui.notes', 'com.miui.securitycenter'] manifests=2 perm_users=1
+  T1 REMOVE  com.miui.mediaeditor                     code=['com.miui.bugreport', 'com.miui.screenshot', 'com.miui.securitycore', 'miui-framework'] manifests=2 perm_users=0
+  T1 REMOVE  com.miui.mediaviewer                     code=['com.milink.service', 'com.miui.bugreport', 'com.miui.notes', 'com.miui.screenshot'] manifests=0 perm_users=0
+  T2 REMOVE  com.miui.micloudsync                     code=['com.android.deskclock', 'com.android.htmlviewer', 'com.android.provision', 'com.android.settings'] manifests=1 perm_users=0
+  T2 DISABLE com.miui.misightservice                  code=['com.miui.bugreport', 'com.miui.securitycore', 'miui-framework'] manifests=1 perm_users=1
+  T2 REMOVE  com.miui.msa.global                      code=['com.android.settings', 'com.android.systemui', 'com.mi.android.globallauncher', 'com.miui.bugreport'] manifests=5 perm_users=5
+  T2 DISABLE com.miui.notification                    code=['com.android.settings', 'com.android.systemui', 'com.miui.daemon', 'miui-framework'] manifests=2 perm_users=1
+  T1 REMOVE  com.miui.phrase                          code=['com.android.settings', 'com.miui.notes', 'com.miui.securitycenter', 'miui-framework'] manifests=0 perm_users=0
+  T2 REMOVE  com.miui.player                          code=['com.android.deskclock', 'com.android.phone', 'com.android.settings', 'com.android.systemui'] manifests=1 perm_users=0
+  T1 REMOVE  com.miui.qr                              code=['com.android.deskclock', 'com.android.htmlviewer', 'com.android.intentresolver', 'com.android.phone'] manifests=0 perm_users=0
+  T2 REMOVE  com.miui.thirdappassistant               code=['com.miui.daemon', 'com.miui.securitycenter', 'miui-framework', 'miui-services'] manifests=1 perm_users=1
+  T2 REMOVE  com.miui.weather2                        code=['com.android.deskclock', 'com.android.settings', 'com.android.systemui', 'com.mi.android.globallauncher'] manifests=6 perm_users=7
+  T2 REMOVE  com.miui.yellowpage                      code=['com.android.deskclock', 'com.android.htmlviewer', 'com.android.phone', 'com.android.settings'] manifests=6 perm_users=9
+  T1 REMOVE  com.miuix.editor                         code=['com.miui.notes', 'miui-framework'] manifests=0 perm_users=0
+  T2 DISABLE com.qualcomm.qti.qms.service.connectionsecurity code=[] manifests=1 perm_users=0
+  T2 REMOVE  com.xiaomi.account                       code=['com.android.deskclock', 'com.android.provision', 'com.android.settings', 'com.android.updater'] manifests=5 perm_users=1
+  T2 REMOVE  com.xiaomi.aicr                          code=['com.android.deskclock', 'com.android.settings', 'com.android.systemui', 'com.mi.android.globallauncher'] manifests=6 perm_users=11
+  T2 REMOVE  com.xiaomi.aiservice                     code=['com.miui.screenshot', 'miui-framework', 'miui-services'] manifests=2 perm_users=2
+  T2 REMOVE  com.xiaomi.calendar                      code=['com.android.provision', 'com.android.settings', 'com.android.systemui', 'com.mi.android.globallauncher'] manifests=6 perm_users=6
+  T2 DISABLE com.xiaomi.cameramind                    code=['com.miui.daemon'] manifests=1 perm_users=0
+  T1 REMOVE  com.xiaomi.continuity.sdkapp             code=['com.xiaomi.mi_connect_service'] manifests=0 perm_users=0
+  T2 REMOVE  com.xiaomi.discover                      code=['com.android.provision', 'com.android.settings', 'com.mi.android.globallauncher', 'com.miui.android.fashiongallery'] manifests=1 perm_users=0
+  T2 DISABLE com.xiaomi.entitlement.o2                code=['com.android.phone'] manifests=1 perm_users=0
+  T3 REMOVE  com.xiaomi.finddevice                    code=['com.android.deskclock', 'com.android.htmlviewer', 'com.android.intentresolver', 'com.android.phone'] manifests=0 perm_users=6
+  T2 REMOVE  com.xiaomi.glgm                          code=['com.android.provision', 'com.mi.android.globallauncher', 'com.miui.android.fashiongallery', 'com.miui.bugreport'] manifests=0 perm_users=0
+  T2 REMOVE  com.xiaomi.joyose                        code=['NetworkBoost', 'com.android.phone', 'com.android.provision', 'com.android.settings'] manifests=3 perm_users=1
+  T2 DISABLE com.xiaomi.mi_connect_service            code=['com.android.phone', 'com.android.provision', 'com.mi.android.globallauncher', 'com.milink.service'] manifests=6 perm_users=8
+  T2 STUB    com.xiaomi.micloud.sdk                   code=['com.android.deskclock'] manifests=1 perm_users=14
+  T2 REMOVE  com.xiaomi.midrop                        code=['com.mi.android.globallauncher', 'com.miui.bugreport', 'com.miui.home', 'com.miui.securitycenter'] manifests=0 perm_users=0
+  T2 REMOVE  com.xiaomi.mipicks                       code=['com.android.intentresolver', 'com.android.phone', 'com.android.provision', 'com.android.settings'] manifests=1 perm_users=24
+  T2 STUB    com.xiaomi.mtb                           code=['com.android.phone', 'miui-framework'] manifests=1 perm_users=0
+  T2 REMOVE  com.xiaomi.payment                       code=['com.android.settings', 'com.miui.bugreport', 'com.miui.powerkeeper', 'com.miui.securitycenter'] manifests=0 perm_users=0
+  T2 REMOVE  com.xiaomi.scanner                       code=['com.android.htmlviewer', 'com.android.settings', 'com.android.systemui', 'com.mi.android.globallauncher'] manifests=1 perm_users=1
+  T2 REMOVE  com.xiaomi.simactivate.service           code=['com.android.deskclock', 'com.android.htmlviewer', 'com.android.provision', 'com.android.settings'] manifests=1 perm_users=1
+  T2 REMOVE  com.xiaomi.smarthome                     code=['com.android.deskclock', 'com.android.htmlviewer', 'com.android.intentresolver', 'com.android.provision'] manifests=3 perm_users=0
+  T2 DISABLE com.xiaomi.trustservice                  code=['com.android.systemui', 'com.milink.service', 'com.miui.notes', 'services'] manifests=1 perm_users=0
+  T3 REMOVE  com.xiaomi.xmsf                          code=['com.android.deskclock', 'com.android.htmlviewer', 'com.android.intentresolver', 'com.android.provision'] manifests=6 perm_users=6
+  T3 REMOVE  com.xiaomi.xmsfkeeper                    code=['miui-services'] manifests=0 perm_users=0
+EXIT=0

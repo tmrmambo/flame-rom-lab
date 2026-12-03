@@ -38,20 +38,52 @@ def replace_method(text, name, desc, body):
         if end < 0: raise SystemExit("no .end method for " + name)
         block = text[m.end():end]
         if "abstract" in m.group("mods") or "native" in m.group("mods"): raise SystemExit("abstract/native " + name)
-        keep = []; skip = False; inann = False; inparam = False
-        for ln in block.split("\n"):
-            s = ln.strip()
-            if s.startswith(".annotation"): inann = True
-            if s.startswith(".param"): inparam = True
-            if inann or inparam: keep.append(ln)
-            if s.startswith(".end annotation"): inann = False
-            if s.startswith(".end param"): inparam = False
-            elif s.startswith(".param") and not s.endswith(("\"", ">")) and False: pass
+        keep = []; lines_in = block.split("\n"); idx = 0
+        while idx < len(lines_in):
+            ln = lines_in[idx]; s = ln.strip()
+            if s.startswith(".annotation"):            # method-level annotation block
+                while idx < len(lines_in):
+                    keep.append(lines_in[idx])
+                    if lines_in[idx].strip().startswith(".end annotation"): break
+                    idx += 1
+            elif s.startswith(".param"):               # single-line .param, or block form ending with .end param
+                keep.append(ln)
+                nxt = idx + 1
+                def skip_blank(k):
+                    while k < len(lines_in) and not lines_in[k].strip(): k += 1
+                    return k
+                nxt = skip_blank(nxt)
+                while nxt < len(lines_in) and lines_in[nxt].strip().startswith(".annotation"):   # walk nested annotation blocks only
+                    while nxt < len(lines_in) and not lines_in[nxt].strip().startswith(".end annotation"): nxt += 1
+                    nxt = skip_blank(nxt + 1)
+                if nxt < len(lines_in) and lines_in[nxt].strip().startswith(".end param") and nxt > idx + 1:
+                    idx += 1                            # block form: keep everything up to .end param
+                    while idx <= nxt:
+                        keep.append(lines_in[idx]); idx += 1
+                    idx = nxt
+            idx += 1
         new = "\n    .locals %d\n" % locals_n + "\n".join(x for x in keep if x.strip()) + ("\n" if keep else "") + "\n".join("    " + l for l in lines) + "\n"
         out.append(text[pos:m.end()]); out.append(new); pos = end + 1
         n += 1
     out.append(text[pos:])
     return "".join(out), n
+
+def instruction_lines(method_block):
+    """instruction lines of a smali method body (no directives, no comments, no labels)"""
+    res = []; in_ann = False
+    for l in method_block.split("\n"):
+        s = l.strip()
+        if s.startswith(".annotation"): in_ann = True; continue
+        if s.startswith(".end annotation"): in_ann = False; continue
+        if in_ann or not s or s.startswith((".", "#", ":")): continue
+        res.append(s)
+    return res
+
+def check_method(text, name, desc, expected_lines):
+    m = re.search(r"^\.method [^\n]*? " + re.escape(name) + re.escape(desc) + r"\s*$", text, re.M)
+    end = text.find("\n.end method", m.end())
+    got = instruction_lines(text[m.end():end])
+    return got == expected_lines, got
 
 def run(cmd, **kw):
     r = subprocess.run(cmd, capture_output=True, text=True, **kw)
@@ -79,6 +111,8 @@ def main():
         t = open(fp, encoding="utf-8").read()
         t2, n = replace_method(t, p["method"], p["desc"], p["body"])
         if n != 1: raise SystemExit(f"{p['class']}.{p['method']}{p['desc']}: matched {n} methods (expected 1)")
+        okc, got = check_method(t2, p["method"], p["desc"], body_for(p)[1])
+        if not okc: raise SystemExit(f"{p['class']}.{p['method']}: body check FAILED, instructions left: {got}")
         open(fp, "w", encoding="utf-8", newline="\n").write(t2)
         changed_dirs.add(d); applied.append(f"{d}: {p['class']}.{p['method']}{p['desc']} -> {p['body']}")
     for a in applied: print("  patched", a)

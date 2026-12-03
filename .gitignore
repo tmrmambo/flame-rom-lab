@@ -20,3 +20,10 @@ keys/
 *.p12
 *.jks
 *.keystore
+apks_out/
+tmp/
+resdump_out/
+dexlist_out/
+sweep_out/
+jadx_out*/
+strings_out/

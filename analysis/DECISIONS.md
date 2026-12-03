@@ -78,3 +78,11 @@ NEUTRAL components (network-capable but not dependent on vendor system component
 HARD CONSTRAINT: never remove or break the system permission manager (com.lbe.security.miui and the Security Center parts that serve app-permission control, plus guardprovider's install verification). Security Center components are silenced, not deleted.
 TWO BUILDS: (1) DAILY = remove only what meets P1-P4; keep functional apps. (2) MINIMAL = DAILY plus the tier-B/C functional apps and other non-essential vendor apps.
 Per-package classification to use from now on: REMOTE-CONTROL / ADS / MONITOR / SENSITIVE-REPORT / NEUTRAL-NET / OFFLINE, with the evidence for the class.
+
+
+## Update 2026-12-03 b (OWNER, authoritative)
+- ALL cloud-control levers (not only performance), ads, monitoring and PURE carrier-telemetry/reporting components: remove as far as possible. Cloud levers can usually not be deleted outright: do a SCOPE analysis first (who consumes the lever), then cut by the cleanest means. VoWiFi / entitlement helpers are NOT telemetry: keep (com.xiaomi.entitlement.o2 back to KEEP).
+- Xiaomi cloud suite (account, cloudservice, micloudsync, cloudbackup, backup, finddevice, xmsf ...): DELETE in both builds, but only together with the fixes found in reports\Y2 (F1..F5).
+- Security Center family: de-network or remove, but permission management (app permissions, autostart) and traffic-limit control (network assistant) MUST keep working. Deleting securitycenter outright is not acceptable without proof. Scope analysis: reports\Z1.
+- Reverse domain scan (ad.intl.xiaomi.com, api.sec.intl.miui.com, tracking.*, data.sec, sdkconfig.*, mistat) is an accepted discovery method; a domain only proves the SDK is linked, activity must be shown (reports\Z3). Outputs: Pictures\flame\reverse_scan.csv, host_to_packages.csv.
+- Call recording (Intl): supported. TeleService config_call_recording=true, InCallUI meta-data global_call_recorder=1; blocked only by cust_features unsupport_call_recording_gl in bg, cz, de, es, fr, gr, it, pl, ro. Basic recording is local (InCallUI CallRecorder, mp3). AI recording/transcription needs com.android.soundrecorder. Cloud backup of recordings (CallRecordBackupHelper) goes away with the cloud suite.

@@ -14,3 +14,9 @@ jadx_out/
 bundle_apex/
 bundle_boot/
 reports/J1/pkgscan.py
+keys/
+*.pk8
+*.pem
+*.p12
+*.jks
+*.keystore

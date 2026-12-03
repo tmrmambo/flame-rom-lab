@@ -1,0 +1,19 @@
+p = r"C:\Users\mujica\flame-lab\analysis\DECISIONS.md"
+t = open(p, encoding="utf-8").read()
+if "Update 2026-12-03 e" not in t:
+    t += """
+
+## Update 2026-12-03 e (OWNER: de-network the patched-APK batch; signing review done)
+- BATCH (10 packages, joyose removed because it is deleted): camera, settings, thememanager, miui.core, miui.home, securitycenter, securitycore, misettings, xiaomi.phone, miui.systemui.plugin. Goal: nothing may talk to the network on its own.
+- Owner note: anti-harassment (antispam inside securitycenter) may report calls / SMS to Xiaomi on CN firmware. Static scan of the Intl build found: cloud-list pull POST api.sec.intl.miui.com/harassIntercept/intercepts (Z0/a.java:63, sends dataVersion), URLFilterPolicy (policy/b.java:66) which makes the PHONE fetch URLs found in SMS, a local report_sms / report_sms_pending table (user-initiated report path, upload not traced). No automatic upload of call-log / SMS content found by name-scan (NOT proof). Both network paths are behind the B.x consent gate (default off) but must be cut in the patch: Z0.a.f() -> return false, policy.b.a(...) -> return input.
+- SIGNING MECHANISM (corrected after reading the code, services SystemConfig.java:1940, miui-services SystemConfigImpl.java:44-92, MiPermissionManagerServiceImpl.java:94-161, ScanPackageUtils.java:174-180, Policy.java:87-94):
+  * <customized-permissions package= sha256-cert-digest=> is an ALLOWLIST keyed 'pkg:CERTDIGEST' PER PARTITION (vendor / product / system_ext). Only on IS_INTERNATIONAL_BUILD. Digest = sha256 of the DER cert, upper case, colon separated.
+  * An EMPTY entry (no <permission> children) = (a) all SIGNATURE-level permissions granted to that package (isCustomizedAllow, only for the package's OWN partition list), (b) may join a shared uid whose signature equals the 'android' package (canJoinSharedUserId: ONLY the system_ext list is consulted), (c) setSignedWithPlatformKey(true), (d) mac_permissions policy matches the platform signer (Policy.getMatchedSeInfo) => seinfo=platform. So NO edit of vendor_mac_permissions.xml is needed (by static reading, not run).
+  * Consequences: every patched package needs an entry in a file under /system_ext/etc/permissions/; product-partition packages ALSO need the same entry in a file under /product/etc/permissions/. Never put <permission> children under the same key (would break the uid join). Generated: analysis\\signing\\system_ext_flame_customized.xml (10 entries), product_flame_customized.xml (8 entries).
+  * Not covered by the allowlist: privileged (priv-app) permissions still come from the privapp-permissions xml by package name (unchanged); platform-signature COMPARISONS by byte (checkSignatures('android', pkg)==0) now say 'not platform' for patched packages: AppStateManager.java:1748, PreStartFeedbackImpl.java:246 (autostart pre-start interception treats the patched app as a normal app), MiuiDfcService.java:111. Behavioural side effects, to observe on the phone.
+- KEY: ONE key for all patched packages, generated locally with openssl (RSA 4096, 30 years): C:\\Users\\mujica\\flame-lab\\keys\\ (gitignored, never commit, never print). Cert digest in analysis\\signing\\cert_digest.txt. Anyone holding the private key can sign an app that this phone treats as platform: keep it private.
+- PRECONDITION UNTESTED ON A PHONE: nothing above has been run. First flash should be a PILOT: allowlist xml + ONE low-risk patched package, then check logcat / dumpsys package for signature, uid join, seinfo, permissions, before the other nine.
+- Recommendation recorded: do NOT patch com.android.settings (blast radius: if the route fails, Settings vanishes). Cut its HeartbeatJobService by component-override; fix the factory-reset / find-device problem with a stub package instead.
+"""
+    open(p, "w", encoding="utf-8", newline="\n").write(t)
+print("ok")

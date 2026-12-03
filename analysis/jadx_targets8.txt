@@ -1,0 +1,2 @@
+product|/priv-app/Backup/Backup.apk|com.miui.backup
+system_ext|/priv-app/FindDevice/FindDevice.apk|com.xiaomi.finddevice

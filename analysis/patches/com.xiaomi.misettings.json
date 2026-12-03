@@ -1,0 +1,10 @@
+{
+  "package": "com.xiaomi.misettings",
+  "note": "No-network patch set for MISettings (P4). OneTrack never created (Application.onCreate keeps running, ha.a.b stays null, ha.a.a is null-safe); every OkHttp call of the app (kite / family-control green-guard) fails with IOException at RealCall.getResponseWithInterceptorChain. All UI / providers / receivers untouched.",
+  "patches": [
+    {"class": "com.xiaomi.onetrack.OneTrack", "method": "createInstance", "desc": "(Landroid/content/Context;Lcom/xiaomi/onetrack/Configuration;)Lcom/xiaomi/onetrack/OneTrack;", "body": "return-null"},
+    {"class": "ha.a", "method": "a", "desc": "(Lcom/bumptech/glide/d;Ljava/lang/String;Ljava/util/Map;)V", "body": "return-void"},
+    {"class": "ml.j", "method": "g", "desc": "()Lil/u;", "body": "raw", "locals": 2, "lines": ["new-instance v0, Ljava/io/IOException;", "const-string v1, \"offline\"", "invoke-direct {v0, v1}, Ljava/io/IOException;-><init>(Ljava/lang/String;)V", "throw v0"]}
+  ],
+  "verify": ["no 'Failed to ...' crash in logcat at com.xiaomi.misettings start", "no traffic to tracking*.miui.com / api.kite.miui.com / api.family.control.intl.miui.com from uid system process com.xiaomi.misettings"]
+}

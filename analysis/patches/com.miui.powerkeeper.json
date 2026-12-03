@@ -1,0 +1,12 @@
+{
+  "package": "com.miui.powerkeeper",
+  "note": "No-network patch set for PowerKeeper (P4). SAFETY FLOOR UNTOUCHED: no thermal / battery-saver / doze / profile-loading code is edited. All cloud pulls (jupiter getProfile, thermal config, perf limits, power checker, doze lists) go through cloudcontrol.HttpUtils.httpGet/loadFile which now behave exactly like 'offline' (empty string / false = the existing failure path). Telemetry cut at the single Tracker factory; log capture cut at UploadManager.realUpload / ThermalLogUploader.uploadFile.",
+  "patches": [
+    {"class": "com.miui.powerkeeper.cloudcontrol.HttpUtils", "method": "httpGet", "desc": "([I[Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;", "body": "raw", "locals": 2, "lines": ["if-eqz p0, :skip", "const/16 v0, -0x67", "const/4 v1, 0x0", "aput v0, p0, v1", ":skip", "const-string v0, \"\"", "return-object v0"]},
+    {"class": "com.miui.powerkeeper.cloudcontrol.HttpUtils", "method": "loadFile", "desc": "(Ljava/lang/String;Ljava/lang/String;)Z", "body": "return-false"},
+    {"class": "com.miui.powerkeeper.tracker.TrackerManager", "method": "trackReally", "desc": "(Lcom/miui/powerkeeper/tracker/Tracker$TrackPolicy;Ljava/util/Map;)V", "body": "return-void"},
+    {"class": "com.miui.powerkeeper.feedbackcontrol.abnormallog.control.UploadManager", "method": "realUpload", "desc": "(Ljava/lang/String;)V", "body": "return-void"},
+    {"class": "com.miui.powerkeeper.feedbackcontrol.ThermalLogUploader", "method": "uploadFile", "desc": "(Ljava/lang/String;Ljava/io/File;)V", "body": "return-void"}
+  ],
+  "verify": ["logcat tag CloudUpdate: 'currUrl :' lines gone", "no traffic to jupiter.intl.sys.miui.com / port.sec.miui.com / pubsub.googleapis.com from com.miui.powerkeeper", "thermal throttling still works (dumpsys thermalservice / thermal-*.conf still applied)"]
+}

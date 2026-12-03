@@ -1,0 +1,21 @@
+# Patched APK build manifest (2026-12-04)
+
+Built by ci\build_all.py from the ORIGINAL apks (HyperOS 3.0.303.0.WGUINXM) with analysis\patches\<pkg>.json, signed with the local key (cert sha256 30:B4:F9:9B...).
+Verification = the output APK was decoded again and every patched method contains exactly the intended instructions; every changed dex keeps its class count; no non-dex entry changed.
+NOT verified: ART bytecode verification, runtime behaviour, the self-sign + allow-list route on a phone.
+
+| package | partition path | original bytes | patched bytes | patches | changed dex | verified | sha256 |
+|---|---|---|---|---|---|---|---|
+| com.android.camera | product/priv-app/MiuiCamera/MiuiCamera.apk | 169752321 | 168786385 | 5 | classes2.dex, classes4.dex | yes | 9198dacfaa8c4d82c9e426434169b79273654de4c56945336bfb99e3a1420c1d |
+| com.android.thememanager | product/app/MIUIThemeManagerGlobal/MIUIThemeManagerGlobal.apk | 64068448 | 64517975 | 8 | classes2.dex, classes3.dex, classes8.dex, classes9.dex | yes | c48fd28fec3155c1ce6813e4da18856dd3b5a2eeb6240d8670c9ae0f7557d10f |
+| com.lbe.security.miui | system_ext/priv-app/AuthManager/AuthManager.apk | 9581220 | 9499177 | 1 | classes.dex | yes | eba84be48e7cdb8a1128c20d1461089e6ec0d5b0336b84529977ab87dc51a2be |
+| com.miui.core | product/app/XmsCore/XmsCore.apk | 4280762 | 4380115 | 7 | classes.dex | yes | 0e2ffd673ffdac6a8c6d861fa9bac58308041858f903296a81ecf4776b8f0421 |
+| com.miui.home | product/priv-app/MiuiHome/MiuiHome.apk | 25282819 | 25329128 | 9 | classes.dex, classes2.dex | yes | bd24200e98d84272fe5064db36a3e23bff031a2b08a1bf1770b1ecbb5452f1b1 |
+| com.miui.powerkeeper | system_ext/app/PowerKeeper/PowerKeeper.apk | 5996503 | 6614597 | 5 | classes.dex | yes | cdd41d27b9fb728f940631023fa27ad7b3efa9da5fbb7a25da4b16875f8fde6b |
+| com.miui.securitycenter | product/priv-app/MIUISecurityCenterGlobal/MIUISecurityCenterGlobal.apk | 97849755 | 98845481 | 33 | classes.dex, classes2.dex, classes3.dex, classes4.dex | yes | 42d6ecd8f0f01be0d716d74c31780dec266c672b7417eb354d70edec86fa742f |
+| com.miui.securitycore | product/app/SecurityCoreAdd/SecurityCoreAdd.apk | 37181590 | 36932210 | 13 | classes.dex | yes | a6e7d2bc2aafba21ce93d054886bb8751e4b9d5699d413fc841e491b8084addd |
+| com.xiaomi.misettings | product/priv-app/MISettings/MISettings.apk | 26099312 | 26313283 | 3 | classes.dex, classes2.dex | yes | c44397722b17d2ed9d4df0e7a00259fef6c326c268ea508da7f37296ea5dc961 |
+| com.xiaomi.phone | system_ext/priv-app/HyperPhone/HyperPhone.apk | 41544012 | 41679475 | 2 | classes.dex | yes | 998de09ca40744357969e8f0f91699166a528e1dee846e0635ced52b904c846c |
+| miui.systemui.plugin | product/app/MIUISystemUIPlugin/MIUISystemUIPlugin.apk | 30106432 | 29823700 | 1 | classes2.dex | yes | ed7c6c091e1e7527792873d71b86f25e4ef37489f13075f0c3e28d0372e1b86f |
+
+Not in this table: com.android.htmlviewer (pilot, GitHub release pilot-htmlviewer-1, sha256 CF7E2C49...), com.android.settings (not patched), com.android.phone (not patched).

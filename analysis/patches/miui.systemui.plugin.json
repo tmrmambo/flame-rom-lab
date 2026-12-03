@@ -1,0 +1,8 @@
+{
+  "package": "miui.systemui.plugin",
+  "note": "No-network patch for the SystemUI plugin APK: the embedded OneTrack SDK 3.1.7 reads OneTrack.isDisable() at its 5 gates (api.at.a, api.aw.a, api.c.i, c.j.a, util.s.a(String)); forcing true makes track/store/upload/config-pull/location refuse. Class names are NOT obfuscated in this SDK (verified in smali_classes2).",
+  "patches": [
+    {"class": "com.xiaomi.onetrack.OneTrack", "method": "isDisable", "desc": "()Z", "body": "return-true"}
+  ],
+  "verify": ["smali of OneTrack.isDisable is const/4 v0,0x1; return v0", "logcat from systemui plugin process: 'isDisable is true,Not allowed Track' / 'should not access network or location, cta'", "per-UID capture: no api.ad.xiaomi.com / tracking.intl.miui.com / sdkconfig.ad.intl.xiaomi.com from com.android.systemui"]
+}

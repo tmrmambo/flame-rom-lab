@@ -1,0 +1,16 @@
+{
+  "package": "com.miui.home",
+  "note": "No-network patch set for MiuiHome (P4). Launcher UI, widgets, recents, folders, wallpaper hooks untouched. Cuts: Finder PrivacyApi POST (Xiaomi privacy.api.intl.miui.com), Market auto-install POST (api.launcher.intl.miui.com), OneTrack (IS_ENABLE forced false, flag-independent), SafeMode telemetry (OneTrack / PubSub), market-SDK self-update check. Firebase (Google) left as is.",
+  "patches": [
+    {"class": "com.mi.appfinder.launcher.privacy.PrivacyManager", "method": "reportFirebasePrivacy", "desc": "()V", "body": "return-void"},
+    {"class": "com.mi.appfinder.launcher.privacy.PrivacyManager", "method": "reportFirebaseAgree", "desc": "(Ljava/lang/String;)V", "body": "return-void"},
+    {"class": "com.miui.home.common.utils.HttpsUtils", "method": "doPost", "desc": "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;", "body": "raw", "locals": 2, "lines": ["new-instance v0, Ljava/io/IOException;", "const-string v1, \"offline\"", "invoke-direct {v0, v1}, Ljava/io/IOException;-><init>(Ljava/lang/String;)V", "throw v0"]},
+    {"class": "com.miui.home.common.utils.OneTrackInterfaceUtils", "method": "<clinit>", "desc": "()V", "body": "raw", "locals": 1, "lines": ["const/4 v0, 0x0", "sput-boolean v0, Lcom/miui/home/common/utils/OneTrackInterfaceUtils;->IS_ENABLE:Z", "return-void"]},
+    {"class": "com.miui.home.safemode.SafeModeOneTrack", "method": "initPubSub", "desc": "(Landroid/content/Context;)V", "body": "return-void"},
+    {"class": "com.miui.home.safemode.SafeModeOneTrack", "method": "initOneTrack", "desc": "(Landroid/content/Context;)V", "body": "return-void"},
+    {"class": "com.miui.home.safemode.SafeModeOneTrack", "method": "trackSafeModeEvent", "desc": "(Ljava/lang/String;Ljava/util/Map;)V", "body": "return-void"},
+    {"class": "com.xiaomi.market.sdk.XiaomiUpdateAgent", "method": "update", "desc": "(Landroid/content/Context;Z)V", "body": "return-void"},
+    {"class": "com.market.sdk.XiaomiUpdateAgent", "method": "update", "desc": "(Landroid/content/Context;Z)V", "body": "return-void"}
+  ],
+  "verify": ["no traffic to privacy.api.intl.miui.com / api.launcher.intl.miui.com / tracking*.miui.com / pubsub.googleapis.com from com.miui.home", "logcat 'OneTrack is not enable in miuiHome' at start; no HomeFinderPrivacy upload lines"]
+}

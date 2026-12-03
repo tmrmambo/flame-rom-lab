@@ -1,0 +1,44 @@
+{
+  "package": "com.miui.securitycenter",
+  "note": "P3 spec. REAL class names. Must be built with reports/P3/patch_apk_p3.py (case-collision aware class lookup for d7.B / z5.g / j1.f ..., optional-modifier method regex, two-line edits). ci/patch_apk.py cannot resolve d7.B on Windows (apktool stores the lower-case twin as d7.1 / x.1.smali).",
+  "patches": [
+    {"id": "P01", "class": "d7.B", "method": "L", "desc": "(Z)V", "body": "return-void"},
+    {"id": "P02", "class": "com.miui.networkassistant.utils.PrivacyDeclareAndAllowNetworkUtil", "method": "showAllowNetworkDialog", "desc": "(Landroid/app/Activity;)V", "body": "return-void"},
+    {"id": "P03", "class": "com.miui.networkassistant.service.tm.TrafficManageService", "method": "onCreate", "desc": "()V", "edits": [{"find": "invoke-static \\{\\}, Ld7/B;->x\\(\\)Z\nmove-result v0", "replace": "const/4 v0, 0x1", "expect": 1}]},
+    {"id": "P04", "class": "com.miui.networkassistant.service.tm.AppMonitor", "method": "initData", "desc": "(I)V", "edits": [{"find": "invoke-static \\{\\}, Ld7/B;->x\\(\\)Z\nmove-result v0", "replace": "const/4 v0, 0x1", "expect": 1}]},
+    {"id": "P05", "class": "com.miui.networkassistant.utils.AnalyticsHelperNew", "method": "trackDeviceConnectivityStatusPerSixHours", "desc": "(Landroid/content/Context;)V", "body": "return-void"},
+    {"id": "P06", "class": "com.miui.common.base.BaseAcquireCtaActivity", "method": "O0", "desc": "()Z", "body": "return-true"},
+
+    {"id": "P10", "class": "com.miui.analytics.StatManager", "method": "initOneTrackGlobalSdk", "desc": "(Landroid/content/Context;)V", "body": "return-void"},
+    {"id": "P11", "class": "com.miui.analytics.StatManager", "method": "initSdk", "desc": "(Landroid/content/Context;)V", "body": "return-void"},
+    {"id": "P12", "class": "com.miui.analytics.StatManager", "method": "setAccessNetworkEnable", "desc": "(Z)V", "body": "return-void"},
+    {"id": "P13", "class": "com.miui.analytics.StatManager", "method": "resetAnalyticsData", "desc": "(Landroid/content/Context;)V", "body": "return-void"},
+    {"id": "P14", "class": "com.miui.analytics.StatManager", "method": "track", "desc": "(Ljava/lang/String;Ljava/util/Map;)V", "body": "return-void"},
+    {"id": "P15", "class": "com.miui.analytics.StatManager", "method": "trackOT", "desc": "(Ljava/lang/String;Ljava/util/HashMap;Ljava/lang/String;)V", "body": "return-void"},
+    {"id": "P16", "class": "com.miui.analytics.StatManager", "method": "getFirebaseRemoteConfigBoolean", "desc": "(Ljava/lang/String;)Z", "body": "return-false"},
+    {"id": "P17", "class": "com.miui.analytics.StatManager", "method": "getFirebaseRemoteConfigString", "desc": "(Ljava/lang/String;)Ljava/lang/String;", "body": "return-empty-string"},
+
+    {"id": "P20", "class": "S6.b", "method": "f", "desc": "()V", "body": "return-void"},
+    {"id": "P21", "class": "S6.b", "method": "h", "desc": "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;)V", "body": "return-void"},
+    {"id": "P22", "class": "S6.b", "method": "j", "desc": "(Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;)V", "body": "return-void"},
+
+    {"id": "P30", "class": "Q6.b", "method": "h", "desc": "(Ljava/util/Map;Ljava/lang/String;LQ6/b$b;Lorg/json/JSONObject;)Ljava/lang/String;", "body": "return-null"},
+    {"id": "P31", "class": "com.miui.common.net.a", "method": "a", "desc": "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;LV1/i;)Ljava/lang/String;", "body": "return-empty-string"},
+    {"id": "P32", "class": "z5.g", "method": "d", "desc": "(Ljava/lang/String;[BLV1/i;)Ljava/lang/String;", "body": "return-empty-string"},
+    {"id": "P33", "class": "j1.f", "method": "i", "desc": "(Ljava/lang/String;[BZLj1/f$d;LV1/i;)Lj1/f$b;", "body": "enum:Lj1/f$b;->d"},
+    {"id": "P34", "class": "com.miui.antispam.policy.b", "method": "a", "desc": "(Ljava/lang/String;LV1/i;)Ljava/lang/String;", "body": "raw", "locals": 0, "lines": ["return-object p1"]},
+    {"id": "P35", "class": "Z0.a", "method": "f", "desc": "()Z", "body": "return-false"},
+
+    {"id": "P40", "class": "com.google.firebase.provider.FirebaseInitProvider", "method": "onCreate", "desc": "()Z", "body": "return-false"},
+    {"id": "P41", "class": "com.xiaomi.miglobaladsdk.SdkInitProvider", "method": "onCreate", "desc": "()Z", "body": "return-false"},
+    {"id": "P42", "class": "com.my.target.common.MyTargetContentProvider", "method": "onCreate", "desc": "()Z", "body": "return-false"},
+    {"id": "P43", "class": "com.yandex.mobile.ads.core.initializer.MobileAdsInitializeProvider", "method": "onCreate", "desc": "()Z", "body": "return-true"},
+    {"id": "P44", "class": "com.facebook.ads.AudienceNetworkContentProvider", "method": "onCreate", "desc": "()Z", "body": "return-false"},
+
+    {"id": "P50", "class": "com.xiaomi.push.service.XMPushService", "method": "onCreate", "desc": "()V", "body": "return-void"},
+    {"id": "P51", "class": "com.xiaomi.push.service.XMPushService", "method": "onStartCommand", "desc": "(Landroid/content/Intent;II)I", "body": "raw", "locals": 1, "lines": ["const/4 v0, 0x2", "return v0"]},
+    {"id": "P52", "class": "com.xiaomi.push.service.XMPushService", "method": "onStart", "desc": "(Landroid/content/Intent;I)V", "body": "return-void"},
+    {"id": "P53", "class": "com.xiaomi.push.service.XMPushService", "method": "onDestroy", "desc": "()V", "body": "return-void"},
+    {"id": "P54", "class": "com.xiaomi.push.service.XMPushService", "method": "onBind", "desc": "(Landroid/content/Intent;)Landroid/os/IBinder;", "body": "return-null"}
+  ]
+}

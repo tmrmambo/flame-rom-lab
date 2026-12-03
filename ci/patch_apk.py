@@ -15,6 +15,8 @@ PATCH A (replace the whole method body):
 PATCH B (edit instruction lines inside a method, everything else stays):
   {"class": "...", "method": "...", "desc": "...", "edits": [{"find": "<regex matched against the stripped instruction line>", "replace": "<new line, \\n for several, '' deletes>", "expect": 1}]}
 Class names are the REAL ones (smali path j1/b.smali -> "j1.b"), NOT the jadx names (jadx renames p029j1, C3085a0 ...).
+Classes are located by their ".class" line (case-exact), because Windows paths are case-insensitive and apktool renames colliding files to x.1 / x.1.smali.
+PATCH B "find" may contain a real newline: it then matches TWO consecutive instruction lines (only .line / blank lines may sit between) and both are replaced.
 """
 import os, sys, re, json, shutil, subprocess, zipfile, tempfile
 R = r"C:\Users\mujica\flame-lab"
@@ -42,7 +44,7 @@ def body_for(spec):
     raise SystemExit("unknown body " + b)
 
 def _method_span(text, name, desc):
-    pat = re.compile(r"^\.method (?P<mods>[^\n]*?) " + re.escape(name) + re.escape(desc) + r"\s*$", re.M)
+    pat = re.compile(r"^\.method (?:(?P<mods>[^\n]*?) )?" + re.escape(name) + re.escape(desc) + r"\s*$", re.M)
     return pat, list(pat.finditer(text))
 
 def replace_method(text, name, desc, body, spec=None):
@@ -54,7 +56,7 @@ def replace_method(text, name, desc, body, spec=None):
         end = text.find("\n.end method", m.end())
         if end < 0: raise SystemExit("no .end method for " + name)
         block = text[m.end():end]
-        if "abstract" in m.group("mods") or "native" in m.group("mods"): raise SystemExit("abstract/native " + name)
+        if "abstract" in (m.group("mods") or "") or "native" in (m.group("mods") or ""): raise SystemExit("abstract/native " + name)
         keep = []; lines_in = block.split("\n"); idx = 0
         def skip_blank(k):
             while k < len(lines_in) and not lines_in[k].strip(): k += 1
@@ -85,20 +87,38 @@ def replace_method(text, name, desc, body, spec=None):
     return "".join(out), n
 
 def edit_method(text, name, desc, edits):
-    """line edits inside ONE method. returns (new_text, count_of_methods, per-edit applied counts)."""
+    """line edits inside ONE method. returns (new_text, count_of_methods, per-edit applied counts).
+    An edit whose "find" contains a real newline matches TWO consecutive instruction lines (regex per line, only .line / blank lines may sit between); both are replaced by "replace"."""
     pat, ms = _method_span(text, name, desc)
     if len(ms) != 1: return text, len(ms), []
     m = ms[0]; end = text.find("\n.end method", m.end()); block = text[m.end():end].split("\n")
-    applied = [0] * len(edits); res = []
-    for ln in block:
+    applied = [0] * len(edits)
+    def is_ins(l):
+        s = l.strip(); return bool(s) and not s.startswith((".", "#", ":"))
+    def indent(ln): return ln[:len(ln) - len(ln.lstrip())]
+    drop = set(); repl = {}
+    for k, e in enumerate(edits):
+        if "\n" not in e["find"]: continue
+        r1, r2 = e["find"].split("\n", 1)
+        for i, ln in enumerate(block):
+            if i in drop or i in repl or not is_ins(ln) or not re.search(r1, ln.strip()): continue
+            j = i + 1
+            while j < len(block) and (not block[j].strip() or block[j].strip().startswith(".line")): j += 1
+            if j < len(block) and is_ins(block[j]) and re.search(r2, block[j].strip()):
+                repl[i] = [indent(ln) + x.strip() for x in e["replace"].split("\n")] if e["replace"] != "" else []
+                drop.add(j); applied[k] += 1
+    res = []
+    for i, ln in enumerate(block):
+        if i in drop: continue
+        if i in repl: res.extend(repl[i]); continue
         s = ln.strip(); done = False
-        if s and not s.startswith((".", "#", ":")):
+        if is_ins(ln):
             for k, e in enumerate(edits):
+                if "\n" in e["find"]: continue
                 if re.search(e["find"], s):
                     applied[k] += 1; done = True
-                    ind = ln[:len(ln) - len(ln.lstrip())]
                     if e["replace"] != "":
-                        for rl in e["replace"].split("\n"): res.append(ind + rl.strip())
+                        for rl in e["replace"].split("\n"): res.append(indent(ln) + rl.strip())
                     break
         if not done: res.append(ln)
     return text[:m.end()] + "\n".join(res) + text[end:], 1, applied
@@ -120,6 +140,45 @@ def check_method(text, name, desc, expected_lines):
     got = instruction_lines(text[m.end():end])
     exp = [l for l in expected_lines if l and not l.startswith((".", "#", ":"))]
     return got == exp, got
+
+_CLS_INDEX = {}
+def _cls_line(fp):
+    try:
+        with open(fp, encoding="utf-8", errors="replace") as f:
+            for _ in range(4):
+                ln = f.readline()
+                if ln.startswith(".class"): return ln.split()[-1]
+    except OSError:
+        pass
+    return None
+
+def find_class_file(dec, smali_dirs, cls):
+    """Case-exact lookup of the smali file of a REAL class name. Windows paths are case-insensitive, so r6/b.smali also opens R6/b.smali, and
+    apktool then stores one of two colliding names as 'r6.1' / 'b.1.smali'. The only reliable key is the '.class L<name>;' line inside the file:
+    1) direct path (verified against the .class line), 2) the '.1' collision variants, 3) a one-off index of every smali file of the decode."""
+    want = "L" + cls.replace(".", "/") + ";"
+    parts = cls.split(".")
+    for d in smali_dirs:
+        cands = [os.path.join(dec, d)]
+        for comp in parts[:-1]:
+            cands = [os.path.join(c, v) for c in cands for v in (comp, comp + ".1") if os.path.isdir(os.path.join(c, v))]
+        for c in cands:
+            for v in (parts[-1] + ".smali", parts[-1] + ".1.smali"):
+                fp = os.path.join(c, v)
+                if os.path.isfile(fp) and _cls_line(fp) == want: return (d, fp)
+    key = os.path.abspath(dec)
+    if key not in _CLS_INDEX:
+        idx = {}
+        for d in smali_dirs:
+            for dp, dn, fn in os.walk(os.path.join(dec, d)):
+                for f in fn:
+                    if f.endswith(".smali"):
+                        fp = os.path.join(dp, f); c = _cls_line(fp)
+                        if c: idx.setdefault(c, []).append((d, fp))
+        _CLS_INDEX[key] = idx
+    hits = _CLS_INDEX[key].get(want, [])
+    if len(hits) > 1: raise SystemExit("class defined twice: " + cls + " " + str(hits))
+    return hits[0] if hits else None
 
 def run(cmd, **kw):
     r = subprocess.run(cmd, capture_output=True, text=True, **kw)
@@ -149,11 +208,7 @@ def main():
     smali_dirs = sorted(d for d in os.listdir(dec) if d.startswith("smali"))
     changed_dirs = set(); applied = []
     for p in spec["patches"]:
-        rel = p["class"].replace(".", "/") + ".smali"
-        found = None
-        for d in smali_dirs:
-            fp = os.path.join(dec, d, *rel.split("/"))
-            if os.path.exists(fp): found = (d, fp); break
+        found = find_class_file(dec, smali_dirs, p["class"])
         if not found: raise SystemExit("class not found: " + p["class"] + "  (use the REAL class name, not the jadx one)")
         d, fp = found
         t = open(fp, encoding="utf-8").read()
@@ -217,7 +272,7 @@ def main():
             pad += target - size
         if size != target: raise SystemExit("could not reach the exact size")
     if not nosign:
-        v = run([JAVA, "-jar", os.path.join(BT, "lib", "apksigner.jar"), "verify", "--print-certs", "-v", apk_out])
+        v = run([JAVA, "-jar", os.path.join(BT, "lib", "apksigner.jar"), "verify", "--min-sdk-version", "28", "--print-certs", "-v", apk_out])
         print("\n".join(l for l in v.split("\n") if re.search(r"Verifies|v3 scheme|SHA-256|Number of signers|WARNING|ERROR", l))[:700])
     print("OUT", apk_out, os.path.getsize(apk_out))
     if not keep: shutil.rmtree(work, ignore_errors=True)

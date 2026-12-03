@@ -1,0 +1,19 @@
+{
+  "package": "com.android.thememanager",
+  "note": "No-network patch set for the Theme Manager. Real class names are NOT obfuscated at package level here (checked in smali). Local theme/wallpaper/font apply, ThemeProvider / ThemeRuntimeDataProvider / WallpaperServiceProvider, local jobs 514 (Miuix compat check) and 515 (copy precust themes) are untouched. Jobs refused: 32,128,512,513,516,600,601 (all network/push/ads/update).",
+  "patches": [
+    {"class": "com.android.thememanager.util.y", "method": "j", "desc": "()V", "body": "return-void"},
+    {"class": "com.android.thememanager.ad.h", "method": "j", "desc": "(Landroid/app/Application;)V", "body": "return-void"},
+    {"class": "com.android.thememanager.ad.h", "method": "e", "desc": "(Ljava/lang/String;)Z", "body": "return-false"},
+    {"class": "com.android.thememanager.ad.h", "method": "g", "desc": "(Ljava/lang/String;)Z", "body": "return-false"},
+    {"class": "com.android.thememanager.service.ThemeSchedulerService", "method": "w", "desc": "(Landroid/content/Context;)V", "body": "return-void"},
+    {"class": "com.android.thememanager.service.ThemeSchedulerService", "method": "onStartJob", "desc": "(Landroid/app/job/JobParameters;)Z",
+     "edits": [{"find": "^const/16 v2, 0x20$",
+                "replace": "const/16 v2, 0x20\nif-eq v1, v2, :p2_off\nconst/16 v2, 0x80\nif-eq v1, v2, :p2_off\nconst/16 v2, 0x200\nif-eq v1, v2, :p2_off\nconst/16 v2, 0x201\nif-eq v1, v2, :p2_off\nconst/16 v2, 0x204\nif-eq v1, v2, :p2_off\nconst/16 v2, 0x258\nif-eq v1, v2, :p2_off\nconst/16 v2, 0x259\nif-eq v1, v2, :p2_off\ngoto :p2_cont\n:p2_off\nconst/4 v2, 0x0\ngoto :goto_1\n:p2_cont\nconst/16 v2, 0x20",
+                "expect": 1}]},
+    {"class": "org.extra.tools.e", "method": "f", "desc": "()V", "body": "return-void"},
+    {"class": "com.thememanager.network.NetworkHelper", "method": "e", "desc": "(Lcom/thememanager/network/RequestUrl;Ljava/io/File;)Lcom/thememanager/network/e;", "body": "raw", "locals": 2,
+     "lines": ["new-instance v0, Ljava/io/IOException;", "const-string v1, \"offline (network disabled by patch)\"", "invoke-direct {v0, v1}, Ljava/io/IOException;-><init>(Ljava/lang/String;)V", "throw v0"]}
+  ],
+  "verify": ["logcat has no 'Http request:' (NetworkHelper) lines", "dumpsys jobscheduler: no com.android.thememanager job ids 32/128/512/513/516/600/601 running", "no Firebase/Crashlytics/MobileAds/MiAdManager init logs", "theme_provider call(...) from Settings still answers"]
+}

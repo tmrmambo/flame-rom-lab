@@ -1,0 +1,12 @@
+{
+  "package": "com.android.camera",
+  "note": "No-network patch set for MiuiCamera. NEEDS the case-exact class lookup (reports\\P1\\patch_apk_p1.py): ci\\patch_apk.py resolves classes through case-insensitive Windows paths and picks the wrong file for aa.a (Aa/a), ja.i (Ja/i), r6.b (R6/b). Camera, local feature table (CameraFeatureInitializer / h8.a cloud-config object), Firebase (Google), user-opened vlog/live/mimoji downloads are untouched.",
+  "patches": [
+    {"class": "aa.a", "method": "a", "desc": "()V", "body": "return-void"},
+    {"class": "com.android.camera.statistic.SettingUploadJobService", "method": "a", "desc": "(Landroid/content/Context;)V", "body": "return-void"},
+    {"class": "com.android.camera.statistic.SettingUploadJobService", "method": "onStartJob", "desc": "(Landroid/app/job/JobParameters;)Z", "body": "return-false"},
+    {"class": "r6.b", "method": "invokeSuspend", "desc": "(Ljava/lang/Object;)Ljava/lang/Object;", "body": "raw", "locals": 1, "lines": ["sget-object v0, Ldd/w;->a:Ldd/w;", "return-object v0"]},
+    {"class": "ja.i", "method": "a", "desc": "(Landroid/app/Application;Lja/a;Landroidx/fragment/app/FragmentManager;Ljava/lang/String;Lcom/xiaomi/camera/upgrade/fragment/UpdateDialogFragment$a;)V", "body": "return-void"}
+  ],
+  "verify": ["re-decoded aa.a.a() has no OneTrack.createInstance / camera-77120", "re-decoded r6.b.invokeSuspend has no B6/a call", "ja.i.a has no UpgradeBean request", "logcat: no 'MiStatsWrapper initTrack', no 'CloudConfig start request' network; no traffic to the Xiaomi cloud-config host, global.developer.xiaomi.com, OneTrack hosts from uid com.android.camera"]
+}

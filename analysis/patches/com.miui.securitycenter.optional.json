@@ -1,0 +1,11 @@
+{
+  "package": "com.miui.securitycenter",
+  "note": "OPTIONAL add-on (P3). Apply ONLY if the owner wants 'Install via USB' (Developer options) to be switchable offline without a Xiaomi account. AdbInstallVerifyActivity.onCreate is replaced by the code the app itself runs for region 'eea' (O0() = approve locally, then finish). It DROPS the server/account check of that one toggle. Does not touch AdbInstallActivity (parse) or guardprovider. Build with reports/P3/patch_apk_p3.py together with the main spec (merge the patch lists) or on top of the main output.",
+  "patches": [
+    {"id": "O01", "class": "com.miui.permcenter.install.AdbInstallVerifyActivity", "method": "onCreate", "desc": "(Landroid/os/Bundle;)V", "body": "raw", "locals": 0,
+     "lines": ["invoke-super {p0, p1}, Lcom/miui/common/base/BaseActivity;->onCreate(Landroid/os/Bundle;)V",
+               "invoke-virtual {p0}, Lcom/miui/permcenter/install/AdbInstallVerifyActivity;->O0()V",
+               "invoke-virtual {p0}, Lmiuix/appcompat/app/AppCompatActivity;->finish()V",
+               "return-void"]}
+  ]
+}

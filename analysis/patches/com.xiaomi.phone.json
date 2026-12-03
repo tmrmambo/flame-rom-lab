@@ -1,0 +1,9 @@
+{
+  "package": "com.xiaomi.phone",
+  "note": "No-network patch set for HyperPhone (OneTrack + PubSub SDK dispatcher). Real classes j1.b / j1.c live in smali dir j1.1 (apktool case-collision rename of j1 vs J1) -> run with ci\\patch_apk_p2.py (descriptor-based class lookup fallback).",
+  "patches": [
+    {"class": "j1.b", "method": "handleMessage", "desc": "(Landroid/os/Message;)V", "body": "return-void"},
+    {"class": "j1.c", "method": "b", "desc": "(Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;)V", "body": "return-void"}
+  ],
+  "verify": ["no 'registerUserExperienceObserver Enter' log (tag c) from com.android.phone", "no OT-PubSub- / OneTrack logs", "per-UID capture: no tracking.intl.miui.com / sdkconfig.ad.intl.xiaomi.com"]
+}

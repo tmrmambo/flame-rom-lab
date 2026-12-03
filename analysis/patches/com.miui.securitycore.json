@@ -1,0 +1,105 @@
+{
+ "package": "com.miui.securitycore",
+ "note": "No-network patch set for SecurityCoreAdd (V6 specs translated to REAL smali names, P4). Second space / dual apps / gestures / TOF / kids entry / maintenance mode untouched. None of the patches is on the Application.onCreate path. AutoDisableScreenButtonsCloudConfigService deliberately NOT patched: it has no network I/O (copies a local SettingsCloudData list into Settings.System).",
+ "patches": [
+  {
+   "class": "fc.k",
+   "method": "B",
+   "desc": "(Ljava/lang/String;Ljava/util/HashMap;)V",
+   "body": "return-void"
+  },
+  {
+   "class": "fc.k",
+   "method": "C",
+   "desc": "(Ljava/lang/String;J)V",
+   "body": "return-void"
+  },
+  {
+   "class": "fc.k",
+   "method": "r",
+   "desc": "()V",
+   "body": "return-void"
+  },
+  {
+   "class": "com.miui.common.analytics.AnalyticsReceiver",
+   "method": "onReceive",
+   "desc": "(Landroid/content/Context;Landroid/content/Intent;)V",
+   "body": "return-void"
+  },
+  {
+   "class": "x1.c",
+   "method": "<init>",
+   "desc": "(Landroid/content/Context;Lp7/a;)V",
+   "body": "raw",
+   "locals": 0,
+   "lines": [
+    "invoke-direct {p0}, Ljava/lang/Object;-><init>()V",
+    "return-void"
+   ]
+  },
+  {
+   "class": "x1.c",
+   "method": "p",
+   "desc": "(Ljava/util/Map;Ljava/lang/String;)V",
+   "body": "return-void"
+  },
+  {
+   "class": "o3.c",
+   "method": "E",
+   "desc": "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V",
+   "body": "return-void"
+  },
+  {
+   "class": "w7.a",
+   "method": "c",
+   "desc": "(Ljava/lang/String;)Ljava/lang/String;",
+   "body": "return-null"
+  },
+  {
+   "class": "y3.h",
+   "method": "b",
+   "desc": "(Ljava/lang/String;Ljava/util/ArrayList;)Ljava/lang/String;",
+   "body": "return-null"
+  },
+  {
+   "class": "e3.i",
+   "method": "a",
+   "desc": "(Ljava/lang/String;[B)Ljava/lang/String;",
+   "body": "return-null"
+  },
+  {
+   "class": "e3.i",
+   "method": "d",
+   "desc": "(Ljava/lang/String;Ljava/util/HashMap;Z)Ljava/lang/String;",
+   "body": "return-empty-string"
+  },
+  {
+   "class": "e3.i",
+   "method": "e",
+   "desc": "(Ljava/lang/String;)Z",
+   "body": "return-true"
+  },
+  {
+   "class": "y3.c",
+   "method": "doInBackground",
+   "desc": "([Ljava/lang/Object;)Ljava/lang/Object;",
+   "body": "raw",
+   "locals": 2,
+   "lines": [
+    "const/4 v0, -0x2",
+    "iput v0, p0, Ly3/c;->b:I",
+    "const/4 v0, 0x0",
+    "invoke-virtual {p0, v0}, Landroid/os/AsyncTask;->cancel(Z)Z",
+    "const-string v0, \"offline\"",
+    "return-object v0"
+   ]
+  }
+ ],
+ "verify": [
+  "fc/k smali B/C/r contain only return-void",
+  "x1/c ctor(Context,p7.a) has no new-instance Lu7/l;",
+  "w7/a->c has no HttpURLConnection",
+  "y3/h->b has no java/net/URL",
+  "per-UID capture: nothing to tracking.*.miui.com, sdkconfig.ad*.xiaomi.com, cdn.exp.xiaomi.com, srv.b*.mi.com"
+ ]
+}

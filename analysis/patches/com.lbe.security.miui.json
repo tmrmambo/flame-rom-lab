@@ -1,0 +1,8 @@
+{
+  "package": "com.lbe.security.miui",
+  "note": "No-network patch for AuthManager (P4). ONE patch: DeviceUtil.isAllowConnectNetwork(Context) -> false. Every network egress of this package (HttpUtilsCommon.request/postWithBody, CloudUpdater -> RecommendPkgPerm/NetUtil, WakePathUpdatePolicy.doUpdateDelayedAsync, DataUploaderJobService.onStartJob, ClipboardRecorder rule pull, BlurLocation network lookup, AutoStartManagerProvider cloud approval -> NetUtil.post) sits behind this gate, and all callers already contain the 'false' path that Xiaomi uses when the user declines the privacy agreement. Permission / AppOps / autostart policy code is not edited.",
+  "patches": [
+    {"class": "com.lbe.security.utility.DeviceUtil", "method": "isAllowConnectNetwork", "desc": "(Landroid/content/Context;)Z", "body": "return-false"}
+  ],
+  "verify": ["logcat WakePathUpdatePolicy: 'UpdateWakePathTask.doInBackground: isAllowConnectNetwork==false'", "no traffic to data.sec.intl.miui.com / auth-engine.sec / authbe.sec / api.sec.miui.com from com.lbe.security.miui", "runtime permission dialogs, Security Center permission pages and autostart toggles still work"]
+}

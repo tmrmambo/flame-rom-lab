@@ -1,0 +1,15 @@
+{
+  "package": "com.miui.core",
+  "note": "No-network patch set for XmsCore: AutoInstall remote app-list fetch (eng.miui.xiaomi.com/api/reset/apk/list) + its content-length probe + DownloadManager enqueue, and the telocation cloud updater (api.comm.miui.com patch/info, api.huangye.miui.com key, DataUpdateManager version poll). Local telocation.idf asset / provider, 3 permission definitions, boot receivers (local) untouched.",
+  "patches": [
+    {"class": "miui.autoinstall.config.receiver.SystemBootBroadCastReceiver", "method": "onReceive", "desc": "(Landroid/content/Context;Landroid/content/Intent;)V", "body": "return-void"},
+    {"class": "x0.a", "method": "d", "desc": "(Lu0/c;)Lu0/d;", "body": "return-null"},
+    {"class": "x0.a", "method": "a", "desc": "(Ljava/lang/String;)J", "body": "return-zero-wide"},
+    {"class": "t0.a", "method": "a", "desc": "(Landroid/content/Context;Ljava/lang/String;Ljava/lang/String;)J", "body": "raw", "locals": 2, "lines": ["const-wide/16 v0, -0x1", "return-wide v0"]},
+    {"class": "com.miui.telocation.server.TelocationUpdateService", "method": "d", "desc": "()V", "body": "return-void"},
+    {"class": "com.miui.telocation.server.TelocationUpdateService", "method": "e", "desc": "(Z)V", "body": "return-void"},
+    {"class": "o0.a", "method": "c", "desc": "()Ljava/lang/String;", "body": "return-null"}
+  ],
+  "verify": ["re-decoded x0.a.d has no eng.miui.xiaomi.com string", "TelocationUpdateService.e has no DownloadManager$Request", "o0.a.c has no HttpURLConnection", "no DNS/traffic to eng.miui.xiaomi.com, api.comm.miui.com, api.huangye.miui.com from uid com.miui.core"]
+}
+

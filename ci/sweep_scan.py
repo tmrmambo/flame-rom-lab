@@ -19,7 +19,7 @@ ZH = {
 }
 EN = {
  "ANTIFRAUD_EN": r"anti[_\-]?fraud|fraud[_\-]?(call|sms|alert|warn)|scam[_\-]?(call|sms|alert)|fake[_\-]?(base[_\-]?station|cell)|pseudo[_\-]?base|bsm[_\-]?check|spam[_\-]?(call|sms)|harass",
- "GOV": r"[a-z0-9.\-]+\.gov\.cn|95110|12321|12377|cac\.gov|miit\.gov|npc\.gov|chinacourt|mps\.gov",
+ "GOV": r"\.gov\.cn|95110|12321|12377|cac\.gov|miit\.gov|npc\.gov|chinacourt|mps\.gov",
  "CN_SDK": r"com\.tencent\.(mm|mobileqq|tmsdk|bugly|beacon|smtt|tbs|qqpim|tmassistant)|com\.baidu\.|com\.alipay|com\.umeng|com\.igexin|cn\.jpush|cn\.jiguang|com\.qihoo|com\.sina\.|com\.bytedance\.|com\.ss\.android|com\.amap\.|com\.autonavi|com\.huawei\.hms|com\.heytap|com\.vivo\.|com\.mob\.|com\.iflytek|com\.unionpay|com\.cmic|cn\.com\.chinatelecom|com\.chinaunicom|cn\.gov",
  "CARRIER_CN": r"10086\.cn|189\.cn|10010\.com|chinamobile|chinatelecom|chinaunicom|cmpassport|wo\.com\.cn|e\.189",
  "REMOTE_LEVER": r"remote[_\-]?(lock|wipe|control|disable|install|uninstall)|kill[_\-]?switch|silent[_\-]?(install|uninstall)|install[_\-]?silent|device[_\-]?lock|devicelock|simlock|SimLock|force[_\-]?uninstall|remote[_\-]?config|cloud[_\-]?control|cloudcontrol|CloudControl",
@@ -38,8 +38,8 @@ ZHMAP = {}
 for cat, words in ZH.items():
     for w in words:
         for v in zh_variants(w): ZHMAP[v] = (cat, w)
-ENRX = {cat: re.compile(rx.encode(), re.I) for cat, rx in EN.items()}
-BIGEN = re.compile(b"|".join(b"(?:" + rx.encode() + b")" for rx in EN.values()), re.I)
+ENRX = {cat: re.compile(rx.encode()) for cat, rx in EN.items()}   # patterns are lower-case; blobs are lower-cased before matching (13x faster than re.I)
+BIGEN = re.compile(b"|".join(b"(?:" + rx.encode() + b")" for rx in EN.values()))
 
 SKIP_EXT = (".png", ".webp", ".jpg", ".jpeg", ".gif", ".ttf", ".otf", ".ogg", ".mp3", ".mp4", ".wav", ".pcm", ".bin_x", ".9.png", ".ico", ".mp4", ".webm", ".flac", ".aac", ".m4a", ".mov", ".avi", ".mkv", ".pb_skip")
 SKIP_MEMBER = (".png", ".webp", ".jpg", ".jpeg", ".gif", ".ttf", ".otf", ".ogg", ".mp3", ".mp4", ".wav", ".webm", ".flac", ".m4a", ".mov", ".kotlin_builtins", ".kotlin_module", ".version", ".proto", ".arsc.flat", ".lottie", ".so_skip")
@@ -53,6 +53,7 @@ def classify(bm):
 
 def scan_blob(blob, label, nonull=False):
     hits = {}
+    zblob = blob; blob = blob.lower()
     def add(cat, kw, pos):
         k = (cat, kw)
         if k in hits: hits[k][0] += 1
@@ -62,7 +63,7 @@ def scan_blob(blob, label, nonull=False):
             ctx = ctx.replace(b"\x00", b"").decode("utf-8", "replace").replace("\n", " ").replace("\t", " ")
             hits[k] = [1, ctx[:140]]
     n = 0
-    for m in ZHRX.finditer(blob):
+    for m in ZHRX.finditer(zblob):
         n += 1
         if n > 4000: break
         cat, w = ZHMAP[m.group(0)]
@@ -133,34 +134,20 @@ def process(path):
         res["kind"] = "err:" + type(e).__name__
     return path, res
 
-def main():
-    files = []
-    for dp, dn, fn in os.walk(ROOT):
-        for f in fn:
-            p = os.path.join(dp, f)
-            if f.lower().endswith(SKIP_EXT): continue
-            files.append(p)
-    print("files:", len(files), flush=True)
-    kinds = collections.Counter(); nhits = 0
-    ziplike = open(os.path.join(OUT, "ziplike.tsv"), "w", encoding="utf-8")
-    elfs = open(os.path.join(OUT, "elf_list.tsv"), "w", encoding="utf-8")
-    hitf = open(os.path.join(OUT, "sweep_hits.tsv"), "w", encoding="utf-8")
-    hitf.write("path\tmember\tcategory\tkeyword\tcount\tcontext\n")
-    with mp.Pool(4) as pool:
-        for i, (path, res) in enumerate(pool.imap_unordered(process, files, chunksize=16)):
-            kinds[res["kind"]] += 1
-            rel = os.path.relpath(path, ROOT).replace("\\", "/")
-            if res["kind"] in ("zip", "dex"): ziplike.write(f"{rel}\t{res['size']}\t{res['kind']}\t{res['members']}\n")
-            if res["kind"] == "elf": elfs.write(f"{rel}\t{res['size']}\n")
-            for (m, cat, kw, cnt, ctx) in res["hits"]:
-                hitf.write(f"{rel}\t{m}\t{cat}\t{kw}\t{cnt}\t{ctx}\n"); nhits += 1
-            if i % 4000 == 0: print(i, len(files), nhits, flush=True)
-    for fh in (ziplike, elfs, hitf): fh.close()
-    print("kinds:", dict(kinds), "hits:", nhits, flush=True)
-    # rc services
+def load_skip():
+    sk = []
+    f = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "analysis", "sweep_skip.txt")
+    if os.path.exists(f):
+        for l in open(f, encoding="utf-8"):
+            l = l.strip()
+            if l and not l.startswith("#"): sk.append(l.rstrip("/") + "/")
+    return sk
+
+def rc_services():
     rows = []
     for dp, dn, fn in os.walk(ROOT):
-        if not dp.replace("\\", "/").endswith("/etc/init") and "/etc/init/" not in dp.replace("\\", "/") + "/": continue
+        d = dp.replace("\\", "/") + "/"
+        if "/etc/init/" not in d: continue
         for f in fn:
             if not f.endswith(".rc"): continue
             p = os.path.join(dp, f)
@@ -184,6 +171,44 @@ def main():
         f.write("name\texe\targs\tuser\tclass\tflags\tseclabel\tfile\n")
         for r in rows: f.write("\t".join([r["name"], r["exe"], r["args"], r["user"], r["class"], ",".join(r["flags"]), r["seclabel"], r["file"]]) + "\n")
     print("rc services:", len(rows), flush=True)
+
+def main():
+    import time
+    t0 = time.time(); BUDGET = float(os.environ.get("SWEEP_BUDGET_S", "5400"))
+    rc_services()
+    skip = load_skip(); skipped = 0
+    files = []
+    for dp, dn, fn in os.walk(ROOT):
+        rel_dir = os.path.relpath(dp, ROOT).replace("\\", "/") + "/"
+        if any(rel_dir.startswith(sk) for sk in skip):
+            skipped += len(fn); dn[:] = []; continue
+        for f in fn:
+            if f.lower().endswith(SKIP_EXT): continue
+            files.append(os.path.join(dp, f))
+    # smallest-first inside each partition so a time-out still leaves most of the image covered
+    files.sort(key=lambda p: (os.path.relpath(p, ROOT).split(os.sep)[0], os.path.getsize(p) if os.path.exists(p) else 0))
+    print("files:", len(files), "skipped (google etc):", skipped, flush=True)
+    kinds = collections.Counter(); nhits = 0
+    ziplike = open(os.path.join(OUT, "ziplike.tsv"), "w", encoding="utf-8")
+    elfs = open(os.path.join(OUT, "elf_list.tsv"), "w", encoding="utf-8")
+    hitf = open(os.path.join(OUT, "sweep_hits.tsv"), "w", encoding="utf-8")
+    hitf.write("path\tmember\tcategory\tkeyword\tcount\tcontext\n")
+    done = 0
+    with mp.Pool(4) as pool:
+        for i, (path, res) in enumerate(pool.imap_unordered(process, files, chunksize=4)):
+            done += 1; kinds[res["kind"]] += 1
+            rel = os.path.relpath(path, ROOT).replace("\\", "/")
+            if res["kind"] in ("zip", "dex"): ziplike.write(f"{rel}\t{res['size']}\t{res['kind']}\t{res['members']}\n")
+            if res["kind"] == "elf": elfs.write(f"{rel}\t{res['size']}\n")
+            for (m, cat, kw, cnt, ctx) in res["hits"]:
+                hitf.write(f"{rel}\t{m}\t{cat}\t{kw}\t{cnt}\t{ctx}\n"); nhits += 1
+            if i % 250 == 0:
+                for fh in (ziplike, elfs, hitf): fh.flush()
+                print(f"{i}/{len(files)} hits={nhits} elapsed={int(time.time()-t0)}s last={rel[-70:]}", flush=True)
+            if time.time() - t0 > BUDGET:
+                print("TIME BUDGET REACHED, stopping early at", done, "of", len(files), flush=True); pool.terminate(); break
+    for fh in (ziplike, elfs, hitf): fh.close()
+    print("kinds:", dict(kinds), "hits:", nhits, "scanned", done, "of", len(files), flush=True)
 
 if __name__ == "__main__":
     main()

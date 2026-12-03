@@ -147,3 +147,9 @@ Signing check: definers among the 9 patched packages: 8 are platform-signed; the
 - IMAGE FACTS (apks job): system_a is ext4 WITH shared_blocks, 1,399,504,896 bytes, only 1022 free blocks (4 MB); no e2fsdroid in CI, mke2fs + debugfs + mkfs.erofs + lpmake exist. product / system_ext / mi_ext / vendor / odm are EROFS (lz4 0padding, 4K blocks): rebuildable with mkfs.erofs. HTMLViewer is in system_a (ext4): the hard case. The patched APK is 131 KB SMALLER than the original, so in-place replacement of the file's blocks is possible in principle; mke2fs -d would lose the block sharing and may not fit.
 - AVB: any modified partition fails verified boot unless vbmeta is flashed with verification disabled (unlocked bootloader needed, it is). Decision pending: flash vbmeta with --disable-verity --disable-verification.
 - Open: how the patched file is written into system_a (debugfs write vs raw block overwrite), SELinux label/uid/mode preservation, super.img rebuild (lpmake, Virtual A/B metadata), flash procedure. Tested in CI before anything touches the phone.
+
+
+## Update 2026-12-03 j (OWNER)
+- vbmeta: OK to flash with verification disabled (bootloader is unlocked). The flash step must say so explicitly.
+- Repository stays PUBLIC (owner: the firmware is publicly downloadable anyway). The original APKs still travel as 1-day CI artifacts; do not commit APKs, keys\ or images.
+- Sweep CI job (run 47095230607) was started with a slow regex set (re.I + a leading [a-z0-9.-]+ class: 13x slower than needed, measured locally on HTMLViewer classes3.dex: 3.5 s vs 0.27 s, same 38 matches) and no checkpointing: when the 150-minute job limit hits, everything is lost. Replaced by lower-case-first matching, a skip list for Google apps (analysis\sweep_skip.txt, 47 dirs), per-250-file flushes, a time budget and an unconditional tar.

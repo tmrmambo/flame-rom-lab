@@ -66,3 +66,15 @@ Everything that edits an APK depends on the UNTESTED self-sign + customized-perm
 - Tier A of the delete list (33 packages: accounts, cloud, push, ads, analytics, stores, payment, third-party preloads, updater, POCO launcher, networkstack overlay, entitlement.o2, securityadd, appfinder, minus-screen, thirdappassistant, bluetooth ext.) MAY BE DELETED, BUT ONLY IF the rest of the system stays self-consistent: no crash, no dead buttons. Every deletion needs a per-caller audit (HIDDEN / NOOP / CAUGHT / DEAD-UI / CRASH, and which process) and a concrete fix for every CRASH or DEAD-UI. Audits: reports Y2, Y3, Y4.
 - com.miui.android.fashiongallery (lock-screen carousel): owner wants it KEPT. Y1 decides whether it can be kept silent (offline-only). Until then it is NOT on the delete list.
 - soter and trustservice are KEPT (trustservice: component-override of rootpub.PubCertRevise + ota.SocidProvision). Tier B (26 functional apps) and tier C (7) are NOT deleted for now; owner will decide per package after the audits.
+
+
+## Selection principles (owner 2026-12-03, authoritative; supersede 'no one depends on it' as a reason to delete)
+A component is removed / silenced only if it meets at least one of:
+ P1 CLOUD / REMOTE CONTROL: lets the vendor remotely control or reconfigure the device (not only performance cloud control) and cannot be uninstalled by the user.
+ P2 ADS: system-embedded advertising components.
+ P3 MONITORING: components that watch the user or the device and report it (examples named by owner: installer that force-uploads package names, audio monitoring).
+ P4 SENSITIVE REPORTING: private vendor components that send device / user data home.
+NEUTRAL components (network-capable but not dependent on vendor system components and not reporting sensitive data) are KEPT in the daily build.
+HARD CONSTRAINT: never remove or break the system permission manager (com.lbe.security.miui and the Security Center parts that serve app-permission control, plus guardprovider's install verification). Security Center components are silenced, not deleted.
+TWO BUILDS: (1) DAILY = remove only what meets P1-P4; keep functional apps. (2) MINIMAL = DAILY plus the tier-B/C functional apps and other non-essential vendor apps.
+Per-package classification to use from now on: REMOTE-CONTROL / ADS / MONITOR / SENSITIVE-REPORT / NEUTRAL-NET / OFFLINE, with the evidence for the class.

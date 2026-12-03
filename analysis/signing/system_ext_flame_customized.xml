@@ -2,7 +2,6 @@
 <!-- flame-lab: self-signed replacements of patched system apps. Empty entry = all signature permissions + shared-uid join + platform flag + platform seinfo -->
 <permissions>
     <customized-permissions package="com.android.camera" sha256-cert-digest="30:B4:F9:9B:C6:97:6E:2C:B8:1E:04:9E:1F:13:85:75:B3:BD:BD:93:46:C0:42:D0:5B:D8:86:E2:42:2D:97:B1"/>
-    <customized-permissions package="com.android.settings" sha256-cert-digest="30:B4:F9:9B:C6:97:6E:2C:B8:1E:04:9E:1F:13:85:75:B3:BD:BD:93:46:C0:42:D0:5B:D8:86:E2:42:2D:97:B1"/>
     <customized-permissions package="com.android.thememanager" sha256-cert-digest="30:B4:F9:9B:C6:97:6E:2C:B8:1E:04:9E:1F:13:85:75:B3:BD:BD:93:46:C0:42:D0:5B:D8:86:E2:42:2D:97:B1"/>
     <customized-permissions package="com.miui.core" sha256-cert-digest="30:B4:F9:9B:C6:97:6E:2C:B8:1E:04:9E:1F:13:85:75:B3:BD:BD:93:46:C0:42:D0:5B:D8:86:E2:42:2D:97:B1"/>
     <customized-permissions package="com.miui.home" sha256-cert-digest="30:B4:F9:9B:C6:97:6E:2C:B8:1E:04:9E:1F:13:85:75:B3:BD:BD:93:46:C0:42:D0:5B:D8:86:E2:42:2D:97:B1"/>

@@ -1,0 +1,13 @@
+{
+  "package": "com.android.htmlviewer",
+  "note": "No-network patch set for HTMLViewer (Xiaomi cloud-control hub). Provider CloudSettingsProvider and all UI stay untouched; it keeps serving its local DB.",
+  "patches": [
+    {"class": "com.android.settings.cloud.util.Utils", "method": "scheduleCloudControlJobs", "desc": "(Landroid/content/Context;)V", "body": "return-void"},
+    {"class": "com.android.settings.cloud.util.Utils", "method": "checkAndExecCloudJobTask", "desc": "(Landroid/content/Context;Ljava/lang/String;)V", "body": "return-void"},
+    {"class": "com.android.settings.cloud.released.DownloadUtil", "method": "accessModuleByPOST", "desc": "(Landroid/content/Context;Ljava/lang/String;)V", "body": "return-void"},
+    {"class": "com.android.settings.cloud.network.Connection", "method": "request", "desc": "(Ljava/io/OutputStream;)Lcom/android/settings/cloud/network/Connection$NetworkError;", "body": "enum:Lcom/android/settings/cloud/network/Connection$NetworkError;->NETWORK_ERROR"},
+    {"class": "com.android.htmlviewer.ota.net.HttpClientUtils", "method": "postRequest", "desc": "(Landroid/content/Context;Ljava/lang/String;Ljava/lang/String;Lcom/android/htmlviewer/ota/request/OtaRequestCallback;)V", "body": "return-void"},
+    {"class": "com.android.settings.util.HttpUtils", "method": "doGetAsyn", "desc": "(ILjava/util/HashMap;Lcom/android/settings/util/HttpUtils$CallBack;)V", "body": "return-void"}
+  ],
+  "verify": ["no call to Connection.innerRequest remains reachable", "logcat has no 'htmlviewercloudcontrol' fetch lines after boot", "per-UID capture shows no traffic to mcc-intl.inf.miui.com / api.sec.intl.miui.com / api.huanji.comm.intl.miui.com"]
+}

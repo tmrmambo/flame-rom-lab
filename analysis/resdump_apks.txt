@@ -1,0 +1,7 @@
+system/system/priv-app/TeleService/TeleService.apk
+system/system/priv-app/Telecom/Telecom.apk
+mi_ext/product/priv-app/InCallUI/InCallUI.apk
+mi_ext/product/priv-app/MIUIContactsTGlobal/MIUIContactsTGlobal.apk
+product/overlay/*.apk
+mi_ext/product/overlay/*.apk
+system_ext/priv-app/HyperPhone/HyperPhone.apk

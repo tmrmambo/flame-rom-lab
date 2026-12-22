@@ -1,0 +1,8 @@
+{
+  "package": "com.miui.notification",
+  "note": "AI notification settings login button: i3() builds an Intent targeting com.xiaomi.account (deleted) and starts it uncaught. Since the device has no Xiaomi account anyway, neutralize the button instead of leaving an unverified crash path.",
+  "patches": [
+    {"class": "miui.notification.management.fragment.settings.AiNotificationSettingFragment", "method": "i3", "desc": "()V", "body": "return-void"}
+  ],
+  "verify": ["AiNotificationSettingFragment.i3 body is return-void only", "no remaining Intent build / Z1(...) call in the method"]
+}

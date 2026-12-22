@@ -15,3 +15,4 @@ product|/app/MiLinkOS3GlobalLiteV1/MiLinkOS3GlobalLiteV1.apk
 product|/app/mi_connect_service/mi_connect_service.apk
 mi_ext|/product/priv-app/AppFinder/AppFinder.apk
 mi_ext|/product/priv-app/MIUIGlobalMinusScreenWidget/MIUIGlobalMinusScreenWidget.apk
+product|/app/MIUINotificationCenterT/MIUINotificationCenterT.apk

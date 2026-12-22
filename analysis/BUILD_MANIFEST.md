@@ -12,7 +12,7 @@ NOT verified: ART bytecode verification, runtime behaviour, the self-sign + allo
 | com.miui.core | product/app/XmsCore/XmsCore.apk | 4280762 | 4380115 | 7 | classes.dex | yes | 0e2ffd673ffdac6a8c6d861fa9bac58308041858f903296a81ecf4776b8f0421 |
 | com.miui.home | product/priv-app/MiuiHome/MiuiHome.apk | 25282819 | 25329128 | 9 | classes.dex, classes2.dex | yes | bd24200e98d84272fe5064db36a3e23bff031a2b08a1bf1770b1ecbb5452f1b1 |
 | com.miui.powerkeeper | system_ext/app/PowerKeeper/PowerKeeper.apk | 5996503 | 6614597 | 5 | classes.dex | yes | cdd41d27b9fb728f940631023fa27ad7b3efa9da5fbb7a25da4b16875f8fde6b |
-| com.miui.securitycenter | product/priv-app/MIUISecurityCenterGlobal/MIUISecurityCenterGlobal.apk | 97849755 | 98845481 | 33 | classes.dex, classes2.dex, classes3.dex, classes4.dex | yes | 42d6ecd8f0f01be0d716d74c31780dec266c672b7417eb354d70edec86fa742f |
+| com.miui.securitycenter | product/priv-app/MIUISecurityCenterGlobal/MIUISecurityCenterGlobal.apk | 97849755 | 98845481 | 34 | classes.dex, classes2.dex, classes3.dex, classes4.dex | yes | d2f2416ba990b12b611f9a55f056b6a0fee71b735679f33fb3185085e1708107 |
 | com.miui.securitycore | product/app/SecurityCoreAdd/SecurityCoreAdd.apk | 37181590 | 36932210 | 13 | classes.dex | yes | a6e7d2bc2aafba21ce93d054886bb8751e4b9d5699d413fc841e491b8084addd |
 | com.xiaomi.misettings | product/priv-app/MISettings/MISettings.apk | 26099312 | 26313283 | 3 | classes.dex, classes2.dex | yes | c44397722b17d2ed9d4df0e7a00259fef6c326c268ea508da7f37296ea5dc961 |
 | com.xiaomi.phone | system_ext/priv-app/HyperPhone/HyperPhone.apk | 41544012 | 41679475 | 2 | classes.dex | yes | 998de09ca40744357969e8f0f91699166a528e1dee846e0635ced52b904c846c |

@@ -182,3 +182,9 @@ FIRMWARE SWEEP (run 47113490956 as root; the first two runs could not list the 7
 - OPEN OWNER DECISION D1 (securitycenter P32): cutting the UNGATED upload z5.g.d (srv.sec.intl.miui.com/data/adb) means the 'Install via USB' switch in Developer options can no longer be turned on (the verification needs that server). Optional spec analysis\patches\com.miui.securitycenter.optional.json (O01) makes the switch work offline (same code the app runs for region 'eea'). Recommended: include O01 if adb install is used. Not yet merged into the main spec.
 - OPEN OWNER DECISION D2: powerkeeper (5 patches) and lbe (1 patch) are built but not yet confirmed for use.
 - Known side effects to look for on the phone: AutoStartManagerProvider cloud approval rejected (-3) after the lbe patch; CleanerInstallActivity.c() signature compare against the patched caller; autostart pre-start interception treats re-signed packages as ordinary apps (AppStateManager:1748, PreStartFeedbackImpl:246).
+
+
+## Update 2026-12-22 (owner: merge O01, fix "Install via USB")
+- com.miui.securitycenter.json: O01 (AdbInstallVerifyActivity.onCreate -> the 'eea' region local-approve path) merged into the MAIN spec. Now 34 patches total. Rebuilt + signed: out\build\com.miui.securitycenter.apk, sha256 d2f2416ba990b12b611f9a55f056b6a0fee71b735679f33fb3185085e1708107, 98,845,481 bytes. Re-verified: all 34 patches present in the output, dex class counts unchanged. com.miui.securitycenter.optional.json is now redundant (kept for the record only; do not apply twice).
+- Effect: "Install via USB" (Developer options) can be turned on offline, without a Xiaomi account/server. Still not touched: AdbInstallActivity (parse) and guardprovider's install verification.
+- Still not run: ART bytecode verification, any phone test, any image write-back for this package (it lives on an EROFS partition, unlike the htmlviewer pilot).

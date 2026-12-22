@@ -1,0 +1,17 @@
+{
+  "package": "com.milink.service",
+  "note": "Draft patch spec for com.milink.service (MiLinkOS3GlobalLiteV1.apk). Scope: remove the OneTrack telemetry init call found in MiLinkApplication's extra-process onCreate branch (p()). This is the ONLY dex-level change proposed for this package; the Continuity/circulate-world/one-hop/NFC-relay/airkan cast-SDK trimming is a component-level cut (sysconfig <component-override> on com.miui.circulate.*, com.duokan.airkan.rc_sdk.*, com.hpplay.sdk.source.*, com.milink.runtime.lyra.UpgradeContinuityStaticConfigService) and is NOT part of this JSON -- it needs an owner-approved component list plus a caller-side (com.android.phone / com.mi.android.globallauncher / com.android.systemui) crash/dead-UI audit before it is safe to apply. MiPlayService / ProjectionService / ClientService family / CastService / MediaRouterService / CastOptionsProvider / MiLinkTileService / CastModeService (the Cast/mirroring core, including its RECORD_AUDIO audio-mirroring code and its location-permission Wi-Fi-scan-compat code) are left untouched: verified NOT to be real geolocation or voice-control use, see reports/milink_mi_connect_audit/final_report.md sections 1-2.",
+  "patches": [
+    {
+      "class": "com.milink.ui.MiLinkApplication",
+      "method": "p",
+      "desc": "()V",
+      "body": "return-void"
+    }
+  ],
+  "verify": [
+    "no 'onetrack' / OneTrack.createInstance call reached when MiLinkApplication runs in its extra (\"other process, skip onCreate\") branch",
+    "no network traffic to OneTrack / sdkconfig*.xiaomi.com / tracking*.miui.com endpoints from com.milink.service process at app start",
+    "MiPlayService / ProjectionService / ClientService / CastService / MediaRouterService still start normally and Cast-to-device discovery (mDNS/_miplay_lan._tcp.local. and Google Cast) still works unaffected (this patch does not touch any Cast-path class)"
+  ]
+}

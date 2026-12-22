@@ -16,3 +16,5 @@ product|/app/mi_connect_service/mi_connect_service.apk
 mi_ext|/product/priv-app/AppFinder/AppFinder.apk
 mi_ext|/product/priv-app/MIUIGlobalMinusScreenWidget/MIUIGlobalMinusScreenWidget.apk
 product|/app/MIUINotificationCenterT/MIUINotificationCenterT.apk
+system_ext|/app/MiuiDaemon/MiuiDaemon.apk
+product|/app/MIUIGuardProviderGlobal/MIUIGuardProviderGlobal.apk

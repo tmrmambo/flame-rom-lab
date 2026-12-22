@@ -13,5 +13,5 @@ system_ext|/app/PowerKeeper/PowerKeeper.apk
 system_ext|/priv-app/AuthManager/AuthManager.apk
 product|/app/MiLinkOS3GlobalLiteV1/MiLinkOS3GlobalLiteV1.apk
 product|/app/mi_connect_service/mi_connect_service.apk
-product|/priv-app/AppFinder/AppFinder.apk
-product|/priv-app/MIUIGlobalMinusScreenWidget/MIUIGlobalMinusScreenWidget.apk
+mi_ext|/product/priv-app/AppFinder/AppFinder.apk
+mi_ext|/product/priv-app/MIUIGlobalMinusScreenWidget/MIUIGlobalMinusScreenWidget.apk

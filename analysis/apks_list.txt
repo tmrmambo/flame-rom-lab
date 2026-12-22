@@ -10,3 +10,5 @@ system_ext|/priv-app/HyperPhone/HyperPhone.apk
 product|/app/MIUISystemUIPlugin/MIUISystemUIPlugin.apk
 system_ext|/app/PowerKeeper/PowerKeeper.apk
 system_ext|/priv-app/AuthManager/AuthManager.apk
+product|/app/MiLinkOS3GlobalLiteV1/MiLinkOS3GlobalLiteV1.apk
+product|/app/mi_connect_service/mi_connect_service.apk

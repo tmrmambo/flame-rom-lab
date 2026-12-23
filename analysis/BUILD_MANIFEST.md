@@ -22,5 +22,6 @@ NOT verified: ART bytecode verification, runtime behaviour, the self-sign + allo
 | com.miui.daemon | system_ext/app/MiuiDaemon/MiuiDaemon.apk | 1729217 | 1819089 | 10 | classes.dex | yes | 07c9c47a13f706cfd2079b90888b20f6f97cddb0949b3ce6cbec8870cc14380f |
 | com.xiaomi.joyose | mi_ext/product/app/Joyose/Joyose.apk | 2094875 | 2184192 | 33 | classes.dex | yes | 94dc820a986cf5d626d74f718e6a58e625df9362a2d88cc73d93efd95ededd85 |
 | com.miui.analytics | product/app/AnalyticsCore/AnalyticsCore.apk | 1426735 | 1426518 | 14 | classes.dex | yes | 2dd27333687ec510935fd668574af1e03687115941bc5172f2d0dbd1f4cf2723 |
+| com.xiaomi.finddevice | system_ext/priv-app/FindDevice/FindDevice.apk | 5519396 | 5489258 | 11 | classes.dex | yes | 3bd844fd42e308b1d134ca190db22fdbbf9ee996fe8e19e7d4b2073894750e37 |
 
 Not in this table: com.android.htmlviewer (pilot, GitHub release pilot-htmlviewer-1, sha256 CF7E2C49...), com.android.settings (not patched), com.android.phone (not patched).

@@ -1,0 +1,282 @@
+{
+  "package": "com.xiaomi.finddevice",
+  "note": "DUMMY-STUB patch set for com.xiaomi.finddevice (owner directive, 2026-12-22, recorded in action_list.json and DECISIONS.md: 开机设置向导(Provision)+Settings恢复出厂设置流程各有未验证的null处理路径;空壳化比整体删除更稳妥. This overrides the earlier DELETE verdict recorded in DECISIONS.md 'Update 2026-12-03 c' (\"com.xiaomi.finddevice confirmed as a REMOTE-CONTROL component (remote command receiver, keyguard control, XMPush, FCM, AMap): stays on the delete list\"). The package, its sharedUserId=android.uid.finddevice, every exported Service/Provider/Receiver declaration, every defined permission (miui.cloud.finddevice.* family, com.xiaomi.permission.ACCESS_SECURITY_DEVICE_CREDENTIAL, etc.) and every intent-filter action/authority are KEPT byte-identical so every real external caller confirmed via removal_refs.json -- com.android.settings's miui/cloud/finddevice/FindDeviceStatusManager.java (factory-reset flow) and com.android.provision's DefaultActivity.java (SUW first-boot wizard), both querying authority 'com.xiaomi.finddevice.provider'; and com.android.settings's SecurityDeviceCredentialAbility.java binding action 'com.xiaomi.finddevice.action.BIND_SECURITY_DEVICE_CREDENTIAL' for cloud-backup/restore credential checks -- keep finding a live, well-typed component that answers 'closed/not open/not supported' instead of hitting ComponentNotFound, NPE or DeadObjectException. Every method body that performs real remote-control/network/location work (the FindDeviceStatusManagerInternal-backed status provider, the SMS/push/local remote-command pipeline feeding LockCommand/WipeCommand/LocateCommand/NoiseCommand, keyguard lock/unlock/notify actuation, remote enable/disable of Find Device, cloud-config fetch, AMap/offline-BLE location pull and enable/disable, device-credential TZ signing gate, the periodic BatchJobService pipeline that drives all of the above) is replaced with a no-op or the SAME safe constant/empty/already-existing-fallback value the original code itself already produces on its own defensive/disabled-feature branch. Internal-only helper/actuator classes (LockCommand, WipeCommand, LocateCommand, NoiseCommand, DeactiveCommand, CloseCommand, PingCommand, FindDeviceKeyguardManager, ServerProtocol, CloudConfig fetch singletons, etc.) that are unreachable once their shared calling entry point above is neutralized are left untouched (no need to patch them individually), per instructions and per the precedent set by the com.xiaomi.joyose and com.miui.analytics DUMMY-STUB specs in this same project.",
+  "investigation_summary": {
+    "FindDeviceStatusManagerProvider_THE_factory_reset_and_SUW_fix": "authority 'com.xiaomi.finddevice.provider' (manifest-confirmed, exported, permission miui.cloud.finddevice.AccessFindDevice). Verified in jadx (com/xiaomi/finddevice/v2/FindDeviceStatusManagerProvider.java) AND in the real APK smali (FindDeviceStatusManagerProvider.smali, query() is the only method with real logic; delete/insert/update/getType are already 0/null/0/null). This is confirmed BYTE-FOR-BYTE as the exact class the owner's 2026-12-03 c decision and this session's removal_refs.json audit both point at: removal_refs.json shows com.android.provision's DefaultActivity.java:108 declares 'private static final String AUTHORITY_FIND_DEVICE = \"com.xiaomi.finddevice.provider\"' (the SUW/first-boot-wizard caller) and com.android.settings/com.android.phone both carry 'miui/cloud/finddevice/FindDeviceStatusManager.java' (a framework-side helper that queries this same authority for isOpen/isLastStatusOpen/isLocked/isLastStatusLocked/lastSessionUserId -- the exact factory-reset check named in DECISIONS.md). The ORIGINAL query() calls Application.waitReady() then FindDeviceStatusManagerInternal.get(context) (the heavy singleton covering cloud session state, TZ credentials, SMS/push command history) and returns a MatrixCursor built from its live isOpen()/isLocked(Context)/isLastStatusOpen()/isLastStatusLocked()/getLastSessionUserId() -- i.e. the exact 'FindDeviceStatusManager, answers not open' stub the owner's 2026-12-03 c note already proposed building. Patched query() keeps the UriMatcher dispatch (same 5 authorities/column names: isOpen, isLastStatusOpen, isLocked, isLastStatusLocked, lastSessionUserId) so callers see the same Cursor shape they already handle, but never touches FindDeviceStatusManagerInternal at all: isOpen/isLastStatusOpen/isLocked/isLastStatusLocked all return the int 0 (=false, 'not open' / 'not locked'), and lastSessionUserId returns null -- the single most conservative, already-expected answer for 'is Find My Device turned on for this account' that both Settings' factory-reset gate and Provision's SUW gate can safely treat as 'proceed, nothing to unlock'.",
+    "CommandService_shared_remote_command_choke_point": "v2/command/CommandService.java (manifest-declared, NOT exported, foregroundServiceType=dataSync) is the SINGLE shared execution point for every remote/local command path in the package, confirmed by call-site search: CommandReceiver.onReceive (exported, permission miui.cloud.finddevice.SEND_COMMAND -- the manifest's literal 'remote command receiver') starts it directly; v2/push/PushMessageReceiver.onMessageArrived and v2/push/FcmMessageReceiver.onMessageArrived (the XMPush/MiPush and FCM message handlers named in the task brief) both call CommandService.postCommandWithinProcess(context,\"push\",content) which starts the same service; v2/command/FindDeviceAutoLocateManager.onLowBatteryLocate/onTriggerLocate (AMap/location triggers reached from FindDeviceLowBatteryReceiver and FindDeviceTriggerLocateReceiver) call the same postCommandWithinProcess with type 'local'. The ORIGINAL onStartCommand (smali-confirmed, CommandService.smali) ALREADY has a proven-safe early-exit branch for the 'not owner' case: ForegroundService.startSilently(this) (satisfies the foregroundServiceType contract so no ForegroundServiceDidNotStartInTimeException risk), log, stopSelf(startId), return 2 (START_NOT_STICKY, the method's own literal on every path). Patched onStartCommand takes exactly that already-existing branch unconditionally for every caller, never calling handleNewCommand() -> HandleCommandTask -> FindDeviceStatusManagerInternal.buildCommand(...) -> Command.execute(...), which is where LockCommand/WipeCommand/DeactiveCommand/LocateCommand/NoiseCommand/CloseCommand/PingCommand (command/*.java, confirmed present in the real smali cache) actually run. This single patch neutralizes ALL FOUR entry chains (broadcast command, MiPush, FCM, local AMap-locate triggers) at their one shared choke point, matching the joyose JoyoseManagerNative pattern used in this project's prior session.",
+    "CommandReceiver_defense_in_depth": "command/CommandReceiver.java (manifest-exported, permission SEND_COMMAND) is the literal 'remote command receiver' named in the task brief and in DECISIONS.md's REMOTE-CONTROL classification. Even with CommandService neutralized above, this exported entry point is patched directly as defense-in-depth (void method, WakefulBroadcastReceiver.onReceive has no return-value contract, so a no-op is unconditionally safe) so the external SEND_COMMAND-permission-gated surface itself does nothing, not just its downstream service.",
+    "FindDeviceKeyguardControlReceiver": "v2/ui/FindDeviceKeyguardControlReceiver.java (misleadingly named: it is a manifest <service>, not a receiver; exported, permission miui.cloud.finddevice.ControlKeyguard; foregroundServiceType=dataSync) is the direct keyguard lock/unlock/notify actuator named in the task brief ('keyguard control'). Smali-confirmed (FindDeviceKeyguardControlReceiver.smali) onStartCommand already has proven-safe early-exit branches (not-owner, null-intent) that call ForegroundService.startSilently(this) + ForegroundService.stop(this,startId) + return 2 without ever touching FindDeviceKeyguardManager. Patched onStartCommand takes that same already-existing scaffolding unconditionally for every caller (startSilently then stop then return 2), so the foregroundServiceType contract is still honoured (no ForegroundServiceDidNotStartInTimeException) but FindDeviceKeyguardManager.getInstance().lock(Bundle)/unlock()/notify(int,Bundle) -- the actual keyguard-lock/unlock/notification actuation -- is never invoked regardless of the LOCK/UNLOCK/NOTIFY action received.",
+    "FindDeviceAsyncControlService": "v2/FindDeviceAsyncControlService.java (manifest-exported IntentService, permission miui.cloud.finddevice.ManageFindDevice) is the remote enable/disable entry point for the whole Find Device feature: onHandleIntent dispatches action 'com.xiaomi.finddevice.async.open'/'com.xiaomi.finddevice.async.close' to FindDeviceStatusManagerInternal.get(this).open(...)/close(...) -- i.e. a remote caller holding ManageFindDevice can flip the feature on/off for the device. onHandleIntent is void (IntentService's own contract, no caller-visible return value) and the original already early-returns silently for the not-owner/null-intent cases, so an unconditional no-op generalizes that existing safe branch to every caller.",
+    "CloudControlConfigProvider": "v2/provider/CloudControlConfigProvider.java (manifest-exported, permission com.xiaomi.permission.CLOUD_MANAGER). onCreate() ALREADY returns false and query() ALREADY returns null in the unmodified original (smali-confirmed, both are hardcoded) -- i.e. this provider is already 90% an empty shell upstream, same pattern joyose's OverloadStatusProvider showed in the prior session. The only method with real logic is call(String,String,Bundle): for method 'get' it fetches real cloud-pushed config values via CloudControlConfig.get(context,key) (the cloud-config entry the task brief calls out); for any other/unmatched method name the ORIGINAL ALREADY returns a Bundle(result=false, message='method: X not found', code=10000) -- its own pre-existing 'unrecognized method' fallback. Patched call() reproduces that exact already-existing fallback shape (same 3 keys/types) unconditionally for every method name, including 'get', so CloudControlConfig.get() is never reached.",
+    "OfflineFindProvider": "v2/provider/OfflineFindProvider.java (manifest-exported, permission CLOUD_MANAGER) is the AMap/offline-BLE 'Find My Device'-style offline-location feature named in the task brief: call() dispatches to blockingEnableOfflineFind/blockingDisableOfflineFind (toggles the feature via ServerProtocol.openOffLineFind()/closeOffLineFind(), real cloud calls), blockingRequestOfflineFindLocations (pulls and decrypts real BLE-mesh location reports via ServerProtocol.pullDeviceFcsnInfo/fetchOfflineLocations -- the literal AMap/location-reporting pipeline), and blockingConvertLocationToAddress (reverse-geocodes via SimpleRequest HTTP to a cloud-configured geoLocationURL). onCreate()/query() are already false/null in the original (smali-confirmed), same empty-shell pattern as CloudControlConfigProvider. Patched call() reproduces the SAME already-existing 'method not found' fallback Bundle(result=false, message, code=10000) that the original already returns for any unrecognized method name, unconditionally, so none of enableOfflineFind/disableOfflineFind/requestOfflineFindLocations/convertLocationToAddress/isOfflineFindEnabled/isSupportPowerOffFind/needShowOfflineFind ever reaches ServerProtocol or SimpleRequest.",
+    "CloudIdProvider": "v2/devicecredential/CloudIdProvider.java (manifest-exported, no permission, authority com.xiaomi.cloud.cloudidprovider) hands out this device's cloud ID string to any caller whose package signature matches finddevice's own (same-signed Xiaomi system apps only, smali-confirmed compareSignatures gate) -- a P4 sensitive-reporting-adjacent surface (device cloud identity exposure) even though it is signature-gated. The ORIGINAL call() ALREADY returns null for every non-matching caller/method/missing-cloud-id case (smali-confirmed, single-return-path method); patched call() returns that exact same null unconditionally, which is simply the interface's own universal 'no' answer generalized to all callers including same-signed ones.",
+    "FcsnProvider": "v2/fcsn/FcsnProvider.java (manifest-exported, no permission beyond the internal allowlist gate, authority com.xiaomi.finddevice.FcsnProvider -- actually unauthorirty-declared per the manifest excerpt but reachable via ContentResolver.call with any Uri since ContentProvider.call() does not require a matched authority path) is the offline-BLE-mesh session-key exchange + encrypted-location-ingestion endpoint feeding HashEidFcsnLocations and BatchJobService's OFFLINE_BROADCAST_RECEIVED trigger. Gated by checkRequestPackageAvailable() (smali-confirmed, allowlists ONLY 'com.xiaomi.bluetooth' as calling package) AND compareSignatures() (requires FLAG_SYSTEM on the caller). com.xiaomi.bluetooth is independently DELETEd elsewhere in this project, but per the owner's 'every external caller must get a safe response on its own, never rely on another package's removal' principle (same reasoning applied throughout the joyose/analytics specs), checkRequestPackageAvailable() is patched to always return false -- collapsing getSessionKey()/reportLocationInfo() onto call()'s own pre-existing 'not an allowed caller, return null' branch (smali/jadx-confirmed: call() already returns null immediately when checkRequestPackageAvailable()||compareSignatures() fails) with a single one-line choke-point patch, exactly mirroring the joyose GPUTunerService$1.checkCaller / GameInfoProvider.a(int) pattern from the prior session.",
+    "SecurityDeviceCredentialService": "v2/service/SecurityDeviceCredentialService.java$_Stub (ISecurityDeviceCredentialManager.Stub, manifest-exported via action 'com.xiaomi.finddevice.action.BIND_SECURITY_DEVICE_CREDENTIAL', permission com.xiaomi.permission.ACCESS_SECURITY_DEVICE_CREDENTIAL) is confirmed via removal_refs.json as the real callee of com.android.settings's com/xiaomi/security/devicecredential/SecurityDeviceCredentialAbility.java (used by the cloud-backup/restore device-credential flow). forceReload()/getSecurityDeviceId()/sign(int,byte[],boolean) ALL begin with 'if (!isThisDeviceSupported()) throw ErrorCodeRemoteException.create(-100)' (smali-confirmed, single shared guard at the top of each method) -- i.e. the ORIGINAL code already has a proven, caller-facing 'this device does not support TZ-backed credentials' failure contract (a RemoteException subtype any AIDL binder caller must already catch). Patched isThisDeviceSupported() always returns false, which makes all three real-work methods take that SAME pre-existing, already-exercised ErrorCodeRemoteException(-100) path on every call, without touching forceReload/getSecurityDeviceId/sign individually. isThisDeviceSupported() itself is a read-only capability probe (no side effect of its own), so returning false (the conservative, 'nothing you can rely on here' answer) is itself also a safe, type-correct response.",
+    "BatchJobService_shared_periodic_choke_point": "v2/job/BatchJobService.java (manifest-declared JobService, not independently exported beyond BIND_JOB_SERVICE) is the SHARED periodic-execution choke point triggered by every 'relay' receiver in the package (BootCompletedReceiver, ProvisionCompletedRelayReceiver, AccountPostChangeReceiver, TelephonySIMRelayReceiver, XSIMStateNotificationReceiver, PackageAddedRelayReceiver, LastStatusChangedRelayReceiver, FcsnProvider.reportLocationIfNeeded) via BatchJobService.trigger(context, reason) -> JobScheduler.schedule(...). Scheduling a job is inert by itself; the real work (BatchJobExecutor.executeAllJobs(), which chains into the SAME open/close/report/command/location pipeline already neutralized above) only happens when the system later calls onStartJob. The ORIGINAL onStartJob ALREADY returns boolean false on its own 'not owner' branch (smali/jadx-confirmed, 'return false' literal) -- i.e. a proven-safe, already-existing path meaning 'I did not start async work, no need to call jobFinished()'. Patched onStartJob takes that same literal unconditionally for every caller, so BatchJobExecutor.executeAllJobs() never runs no matter which relay receiver (boot, provision-complete, account-change, SIM-change, package-added, cloud-id-change, offline-broadcast) schedules the job. onStopJob is left untouched: since sIsJobServiceRunning now never becomes true (only ever set inside the now-dead onStartJob body), onStopJob's own pre-existing 'stop, skip' branch ('if (!sIsJobServiceRunning) return false') is unconditionally taken already, with zero patch needed."
+  },
+  "patches": [
+    {
+      "class": "com.xiaomi.finddevice.v2.FindDeviceStatusManagerProvider",
+      "method": "query",
+      "desc": "(Landroid/net/Uri;[Ljava/lang/String;Ljava/lang/String;[Ljava/lang/String;Ljava/lang/String;)Landroid/database/Cursor;",
+      "body": "raw",
+      "locals": 3,
+      "lines": [
+        "sget-object v0, Lcom/xiaomi/finddevice/v2/FindDeviceStatusManagerProvider;->sUriMatcher:Landroid/content/UriMatcher;",
+        "invoke-virtual {v0, p1}, Landroid/content/UriMatcher;->match(Landroid/net/Uri;)I",
+        "move-result v0",
+        "const/4 v1, 0x1",
+        "if-eq v0, v1, :cond_isopen",
+        "const/4 v1, 0x2",
+        "if-eq v0, v1, :cond_islastopen",
+        "const/4 v1, 0x3",
+        "if-eq v0, v1, :cond_islocked",
+        "const/4 v1, 0x4",
+        "if-eq v0, v1, :cond_islastlocked",
+        "const/4 v1, 0x5",
+        "if-eq v0, v1, :cond_lastuser",
+        "const/4 v1, 0x0",
+        "return-object v1",
+        ":cond_isopen",
+        "new-instance v1, Landroid/database/MatrixCursor;",
+        "const-string v2, \"isOpen\"",
+        "filled-new-array {v2}, [Ljava/lang/String;",
+        "move-result-object v2",
+        "invoke-direct {v1, v2}, Landroid/database/MatrixCursor;-><init>([Ljava/lang/String;)V",
+        "const/4 v2, 0x0",
+        "invoke-static {v2}, Ljava/lang/Integer;->valueOf(I)Ljava/lang/Integer;",
+        "move-result-object v2",
+        "filled-new-array {v2}, [Ljava/lang/Object;",
+        "move-result-object v2",
+        "invoke-virtual {v1, v2}, Landroid/database/MatrixCursor;->addRow([Ljava/lang/Object;)V",
+        "return-object v1",
+        ":cond_islastopen",
+        "new-instance v1, Landroid/database/MatrixCursor;",
+        "const-string v2, \"isLastStatusOpen\"",
+        "filled-new-array {v2}, [Ljava/lang/String;",
+        "move-result-object v2",
+        "invoke-direct {v1, v2}, Landroid/database/MatrixCursor;-><init>([Ljava/lang/String;)V",
+        "const/4 v2, 0x0",
+        "invoke-static {v2}, Ljava/lang/Integer;->valueOf(I)Ljava/lang/Integer;",
+        "move-result-object v2",
+        "filled-new-array {v2}, [Ljava/lang/Object;",
+        "move-result-object v2",
+        "invoke-virtual {v1, v2}, Landroid/database/MatrixCursor;->addRow([Ljava/lang/Object;)V",
+        "return-object v1",
+        ":cond_islocked",
+        "new-instance v1, Landroid/database/MatrixCursor;",
+        "const-string v2, \"isLocked\"",
+        "filled-new-array {v2}, [Ljava/lang/String;",
+        "move-result-object v2",
+        "invoke-direct {v1, v2}, Landroid/database/MatrixCursor;-><init>([Ljava/lang/String;)V",
+        "const/4 v2, 0x0",
+        "invoke-static {v2}, Ljava/lang/Integer;->valueOf(I)Ljava/lang/Integer;",
+        "move-result-object v2",
+        "filled-new-array {v2}, [Ljava/lang/Object;",
+        "move-result-object v2",
+        "invoke-virtual {v1, v2}, Landroid/database/MatrixCursor;->addRow([Ljava/lang/Object;)V",
+        "return-object v1",
+        ":cond_islastlocked",
+        "new-instance v1, Landroid/database/MatrixCursor;",
+        "const-string v2, \"isLastStatusLocked\"",
+        "filled-new-array {v2}, [Ljava/lang/String;",
+        "move-result-object v2",
+        "invoke-direct {v1, v2}, Landroid/database/MatrixCursor;-><init>([Ljava/lang/String;)V",
+        "const/4 v2, 0x0",
+        "invoke-static {v2}, Ljava/lang/Integer;->valueOf(I)Ljava/lang/Integer;",
+        "move-result-object v2",
+        "filled-new-array {v2}, [Ljava/lang/Object;",
+        "move-result-object v2",
+        "invoke-virtual {v1, v2}, Landroid/database/MatrixCursor;->addRow([Ljava/lang/Object;)V",
+        "return-object v1",
+        ":cond_lastuser",
+        "new-instance v1, Landroid/database/MatrixCursor;",
+        "const-string v2, \"lastSessionUserId\"",
+        "filled-new-array {v2}, [Ljava/lang/String;",
+        "move-result-object v2",
+        "invoke-direct {v1, v2}, Landroid/database/MatrixCursor;-><init>([Ljava/lang/String;)V",
+        "const/4 v2, 0x0",
+        "filled-new-array {v2}, [Ljava/lang/Object;",
+        "move-result-object v2",
+        "invoke-virtual {v1, v2}, Landroid/database/MatrixCursor;->addRow([Ljava/lang/Object;)V",
+        "return-object v1"
+      ],
+      "why": "THE core patch for this task: authority com.xiaomi.finddevice.provider, queried by com.android.settings' factory-reset flow and com.android.provision's SUW wizard (both confirmed via removal_refs.json). Keeps the exact same UriMatcher dispatch and Cursor column names the original produces, but never calls FindDeviceStatusManagerInternal.get(context) -- isOpen/isLastStatusOpen/isLocked/isLastStatusLocked always answer 0 (false/'not open'/'not locked'), lastSessionUserId always answers null. This is the literal 'tiny stub package ... answers not open' the owner proposed in DECISIONS.md 'Update 2026-12-03 c'."
+    },
+    {
+      "class": "com.xiaomi.finddevice.v2.command.CommandService",
+      "method": "onStartCommand",
+      "desc": "(Landroid/content/Intent;II)I",
+      "body": "raw",
+      "locals": 1,
+      "lines": [
+        "invoke-static {p0}, Lcom/xiaomi/finddevice/common/util/ForegroundService;->startSilently(Landroid/app/Service;)V",
+        "const/4 v0, 0x2",
+        "invoke-virtual {p0, p3}, Landroid/app/Service;->stopSelf(I)V",
+        "return v0"
+      ],
+      "why": "Single shared choke point for ALL remote/push/local command execution: CommandReceiver (exported SEND_COMMAND broadcast), PushMessageReceiver (MiPush/XMPush), FcmMessageReceiver (FCM), and FindDeviceAutoLocateManager (AMap/location triggers) all ultimately start this service. Reuses the method's own pre-existing 'not owner' early-exit instructions verbatim (startSilently so the foregroundServiceType contract is honoured, then stopSelf, then the method's own literal return value 2) unconditionally, so handleNewCommand()/HandleCommandTask/FindDeviceStatusManagerInternal.buildCommand() -- and therefore LockCommand/WipeCommand/LocateCommand/NoiseCommand/DeactiveCommand/CloseCommand/PingCommand -- are never reached."
+    },
+    {
+      "class": "com.xiaomi.finddevice.v2.command.CommandReceiver",
+      "method": "onReceive",
+      "desc": "(Landroid/content/Context;Landroid/content/Intent;)V",
+      "body": "return-void",
+      "why": "The manifest's literal 'remote command receiver' (exported, permission miui.cloud.finddevice.SEND_COMMAND). Defense-in-depth on top of the CommandService patch above: void method, WakefulBroadcastReceiver.onReceive has no return-value contract, unconditional no-op is fully safe."
+    },
+    {
+      "class": "com.xiaomi.finddevice.v2.ui.FindDeviceKeyguardControlReceiver",
+      "method": "onStartCommand",
+      "desc": "(Landroid/content/Intent;II)I",
+      "body": "raw",
+      "locals": 1,
+      "lines": [
+        "invoke-static {p0}, Lcom/xiaomi/finddevice/common/util/ForegroundService;->startSilently(Landroid/app/Service;)V",
+        "const/4 v0, 0x2",
+        "invoke-static {p0, p3}, Lcom/xiaomi/finddevice/common/util/ForegroundService;->stop(Landroid/app/Service;I)V",
+        "return v0"
+      ],
+      "why": "Direct keyguard lock/unlock/notify actuator named in the task brief (manifest-exported service, permission miui.cloud.finddevice.ControlKeyguard, actions LOCK/UNLOCK/SET_BACKOFF/NOTIFY). Reuses the method's own pre-existing not-owner/null-intent early-exit scaffolding (startSilently so foregroundServiceType is honoured, then stop, then literal return 2) unconditionally, so FindDeviceKeyguardManager.getInstance().lock(Bundle)/unlock()/notify(int,Bundle) are never invoked."
+    },
+    {
+      "class": "com.xiaomi.finddevice.v2.FindDeviceAsyncControlService",
+      "method": "onHandleIntent",
+      "desc": "(Landroid/content/Intent;)V",
+      "body": "return-void",
+      "why": "Remote enable/disable entry point for the whole Find Device feature (manifest-exported IntentService, permission miui.cloud.finddevice.ManageFindDevice, actions com.xiaomi.finddevice.async.open/close). void method, IntentService contract has no return value; original already early-returns silently for not-owner/null-intent, generalizing that to all callers is safe."
+    },
+    {
+      "class": "com.xiaomi.finddevice.v2.provider.CloudControlConfigProvider",
+      "method": "call",
+      "desc": "(Ljava/lang/String;Ljava/lang/String;Landroid/os/Bundle;)Landroid/os/Bundle;",
+      "body": "raw",
+      "locals": 4,
+      "lines": [
+        "new-instance v0, Landroid/os/Bundle;",
+        "invoke-direct {v0}, Landroid/os/Bundle;-><init>()V",
+        "const/4 v1, 0x0",
+        "const-string v2, \"result\"",
+        "invoke-virtual {v0, v2, v1}, Landroid/os/Bundle;->putBoolean(Ljava/lang/String;Z)V",
+        "const-string v2, \"message\"",
+        "const-string v3, \"not available\"",
+        "invoke-virtual {v0, v2, v3}, Landroid/os/Bundle;->putString(Ljava/lang/String;Ljava/lang/String;)V",
+        "const-string v2, \"code\"",
+        "const/16 v3, 0x2710",
+        "invoke-virtual {v0, v2, v3}, Landroid/os/Bundle;->putInt(Ljava/lang/String;I)V",
+        "return-object v0"
+      ],
+      "why": "Cloud-config-fetch entry point (manifest-exported, permission CLOUD_MANAGER). The ORIGINAL already returns this exact shape (result=false,message,code=10000) on any unrecognized method name; patched call() reproduces that same already-existing 'method not found' fallback unconditionally -- including for the real 'get' method -- so CloudControlConfig.get(context,key) is never reached."
+    },
+    {
+      "class": "com.xiaomi.finddevice.v2.provider.OfflineFindProvider",
+      "method": "call",
+      "desc": "(Ljava/lang/String;Ljava/lang/String;Landroid/os/Bundle;)Landroid/os/Bundle;",
+      "body": "raw",
+      "locals": 4,
+      "lines": [
+        "new-instance v0, Landroid/os/Bundle;",
+        "invoke-direct {v0}, Landroid/os/Bundle;-><init>()V",
+        "const/4 v1, 0x0",
+        "const-string v2, \"result\"",
+        "invoke-virtual {v0, v2, v1}, Landroid/os/Bundle;->putBoolean(Ljava/lang/String;Z)V",
+        "const-string v2, \"message\"",
+        "const-string v3, \"not available\"",
+        "invoke-virtual {v0, v2, v3}, Landroid/os/Bundle;->putString(Ljava/lang/String;Ljava/lang/String;)V",
+        "const-string v2, \"code\"",
+        "const/16 v3, 0x2710",
+        "invoke-virtual {v0, v2, v3}, Landroid/os/Bundle;->putInt(Ljava/lang/String;I)V",
+        "return-object v0"
+      ],
+      "why": "AMap/offline-BLE 'Find My Device'-style location feature (manifest-exported, permission CLOUD_MANAGER). The ORIGINAL already returns this exact shape (result=false,message,code=10000) on any unrecognized method name; patched call() reproduces that same already-existing fallback unconditionally for every method (enableOfflineFind/disableOfflineFind/requestOfflineFindLocations/convertLocationToAddress/isOfflineFindEnabled/isSupportPowerOffFind/needShowOfflineFind), so ServerProtocol.openOffLineFind/closeOffLineFind/pullDeviceFcsnInfo/fetchOfflineLocations and the SimpleRequest HTTP geocoding call are never reached."
+    },
+    {
+      "class": "com.xiaomi.finddevice.v2.devicecredential.CloudIdProvider",
+      "method": "call",
+      "desc": "(Ljava/lang/String;Ljava/lang/String;Landroid/os/Bundle;)Landroid/os/Bundle;",
+      "body": "return-null",
+      "why": "Hands the device's cloud ID to same-signed callers (manifest-exported, authority com.xiaomi.cloud.cloudidprovider). The ORIGINAL already returns null for every non-matching caller/method/missing-id case (single-return-path method); patched call() returns that exact same null unconditionally, generalizing the interface's own universal failure answer to every caller."
+    },
+    {
+      "class": "com.xiaomi.finddevice.v2.fcsn.FcsnProvider",
+      "method": "checkRequestPackageAvailable",
+      "desc": "()Z",
+      "body": "raw",
+      "locals": 1,
+      "lines": [
+        "const/4 v0, 0x0",
+        "return v0"
+      ],
+      "why": "Allowlist gate for the offline-BLE session-key exchange + encrypted-location-ingestion endpoint (manifest-exported ContentProvider), originally allowing only 'com.xiaomi.bluetooth' (itself DELETEd elsewhere in this project) AND requiring FLAG_SYSTEM on the caller. Forcing this gate to always return false collapses getSessionKey()/reportLocationInfo() onto call()'s own pre-existing 'not an allowed caller, return null' branch (smali/jadx-confirmed) with a single one-line choke-point patch, matching the joyose GPUTunerService$1.checkCaller / GameInfoProvider.a(int) pattern from the prior session."
+    },
+    {
+      "class": "com.xiaomi.finddevice.v2.service.SecurityDeviceCredentialService$_Stub",
+      "method": "isThisDeviceSupported",
+      "desc": "()Z",
+      "body": "raw",
+      "locals": 1,
+      "lines": [
+        "const/4 v0, 0x0",
+        "return v0"
+      ],
+      "why": "Confirmed via removal_refs.json as the real callee of com.android.settings' SecurityDeviceCredentialAbility.java (cloud-backup/restore device-credential binder, action com.xiaomi.finddevice.action.BIND_SECURITY_DEVICE_CREDENTIAL, permission ACCESS_SECURITY_DEVICE_CREDENTIAL). forceReload()/getSecurityDeviceId()/sign(...) ALL start with 'if (!isThisDeviceSupported()) throw ErrorCodeRemoteException.create(-100)' (smali-confirmed shared guard); forcing this single capability probe to always return false makes all three real-work methods take that SAME already-existing, caller-must-already-catch RemoteException path, without touching them individually."
+    },
+    {
+      "class": "com.xiaomi.finddevice.v2.job.BatchJobService",
+      "method": "onStartJob",
+      "desc": "(Landroid/app/job/JobParameters;)Z",
+      "body": "raw",
+      "locals": 1,
+      "lines": [
+        "const/4 v0, 0x0",
+        "return v0"
+      ],
+      "why": "Shared periodic-execution choke point triggered by every relay receiver in the package (boot, provision-complete, account-change, SIM-change, package-added, cloud-id-change) plus FcsnProvider's offline-broadcast trigger, via BatchJobService.trigger()->JobScheduler.schedule(). The ORIGINAL already returns this exact literal (false) on its own 'not owner' branch (smali/jadx-confirmed); forcing it unconditionally means BatchJobExecutor.executeAllJobs() -- which chains into the same open/close/report/command/location pipeline already neutralized above -- never runs, while still matching JobScheduler's existing 'no async work started' contract exactly."
+    }
+  ],
+  "explicitly_not_patched": [
+    {
+      "class": "com.xiaomi.finddevice.v2.job.BatchJobService",
+      "method": "onStopJob",
+      "reason": "sIsJobServiceRunning can now only ever be read as false (it is set true exclusively inside the now-dead body of onStartJob, which never executes it); onStopJob's own pre-existing first branch ('if (!sIsJobServiceRunning) { ...; return false; }', smali/jadx-confirmed) is therefore unconditionally taken on every real invocation already, with zero patch needed."
+    },
+    {
+      "class": "com.xiaomi.finddevice.v2.receiver.BootCompletedReceiver / ProvisionCompletedRelayReceiver / AccountPostChangeReceiver / TelephonySIMRelayReceiver / XSIMStateNotificationReceiver / PackageAddedRelayReceiver / LastStatusChangedRelayReceiver / FindDeviceLowBatteryReceiver / FindDeviceTriggerLocateReceiver",
+      "reason": "All of these only ever (a) call BatchJobService.trigger(...), now fully inert since BatchJobService.onStartJob is neutralized above, (b) call FindDeviceAutoLocateManager.onLowBatteryLocate/onTriggerLocate, now fully inert since CommandService.onStartCommand is neutralized above, or (c) (BroadcastRelayReceiver subclasses: ProvisionCompletedRelayReceiver/TelephonySIMRelayReceiver/PackageAddedRelayReceiver/LastStatusChangedRelayReceiver) re-broadcast the SAME intent locally as 'miui.<action>' restricted to holders of com.xiaomi.finddevice.permission.RECEIVE_STATIC_BROADCAST_RELAY -- an internal OS-state-change signal with no network/cloud/location/keyguard effect of its own. None of these methods do real remote-control/network/location work themselves; per instructions, entry points that are already fully inert once their shared downstream choke point is neutralized do not need their own patch. Left declared exactly as in the real manifest so every exported action still resolves to a live component."
+    },
+    {
+      "class": "com.xiaomi.finddevice.v2.ui.FindDeviceNotificationReceiver / FindDeviceSysNotificationReceiver",
+      "reason": "Both are manifest-exported Services (permissions Notification / SysNotification respectively) but are PURELY local UI feedback: Toast/RemoteDialog/system-Notification display triggered by the OPEN_SUCCESS/OPEN_FAILURE/CLOSE_SUCCESS/.../TELEPHONY_FAULT actions that the now-neutralized FindDeviceAsyncControlService/CommandService/FindDeviceKeyguardControlReceiver would otherwise fire. No network call, no cloud call, no location, no keyguard actuation, no account action anywhere in either class (jadx-confirmed). Left unpatched: they become practically unreachable once their producers are neutralized, and even if invoked directly they only show a local toast/notification/dialog -- not a remote-control or sensitive-reporting surface in scope for this task."
+    },
+    {
+      "class": "com.xiaomi.finddevice.common.log.FindDeviceDumpFileProvider / com.miui.bugreport.logprovider.DumpLogProvider",
+      "reason": "Pure local, read-only log-file-serving ContentProviders (manifest-exported, authorities com.xiaomi.finddevice.dumpfileprovider / com.xiaomi.finddevice.provider.bugreport), the same miui.cloud.common.DumpFileProvider / com.miui.bugreport.logprovider.DumpLogProvider base classes already confirmed as pure local file-serving (no network, no telemetry event construction, no DB write) in this project's com.miui.analytics DUMMY-STUB spec from this same session. Left completely untouched per that same precedent."
+    },
+    {
+      "class": "com.xiaomi.finddevice.v2.command.command.LockCommand / WipeCommand / LocateCommand / NoiseCommand / DeactiveCommand / CloseCommand / PingCommand / FetchDownCommands / FindDeviceAutoLocateManager / FindDeviceKeyguardManager / net.ServerProtocol / CloudConfig fetch singletons",
+      "reason": "Internal-only actuator/helper classes that are unreachable once their shared calling entry points above (CommandService.onStartCommand, FindDeviceKeyguardControlReceiver.onStartCommand, FindDeviceAsyncControlService.onHandleIntent, CloudControlConfigProvider.call, OfflineFindProvider.call) are neutralized. Per instructions, internal-only logic that can never be triggered externally once its entry point is cut does not need its own patch."
+    },
+    {
+      "class": "com.xiaomi.finddevice.v2.job.BatchJobExecutor and its per-reason Job implementations (job/impl/*)",
+      "reason": "Only ever constructed and invoked from inside BatchJobService.onStartJob, which is neutralized above (always returns false without constructing a BatchJobExecutor). Unreachable internal helper, no patch needed."
+    },
+    {
+      "class": "com.xiaomi.finddevice.Application",
+      "method": "onCreate / waitReady",
+      "reason": "OWNER-DIRECTIVE PARALLEL to joyose's JoyoseApplication.onCreate in the prior session: the application class and its autostart chain are left intact so the package keeps existing as a live, well-typed component (the whole point of DUMMY-STUB vs DELETE). FindDeviceStatusManagerProvider.query() -- the one caller that used to wait on Application.waitReady() -- no longer calls it at all after being patched above, so there is nothing left depending on this method's timing."
+    }
+  ],
+  "verify": [
+    "FindDeviceStatusManagerProvider.query always returns a non-null MatrixCursor with the SAME column name as the original for isOpen/isLastStatusOpen/isLocked/isLastStatusLocked (value 0) and lastSessionUserId (value null); FindDeviceStatusManagerInternal.get(context) is never called from this method",
+    "CommandService.onStartCommand always calls ForegroundService.startSilently then stopSelf then returns the literal 2, for every intent/caller; handleNewCommand/HandleCommandTask/FindDeviceStatusManagerInternal.buildCommand is never reached from any of CommandReceiver, PushMessageReceiver, FcmMessageReceiver, FindDeviceAutoLocateManager",
+    "CommandReceiver.onReceive body is return-void only",
+    "FindDeviceKeyguardControlReceiver.onStartCommand always calls ForegroundService.startSilently then ForegroundService.stop then returns the literal 2; FindDeviceKeyguardManager.getInstance().lock/unlock/notify is never reached for any LOCK/UNLOCK/SET_BACKOFF/NOTIFY action",
+    "FindDeviceAsyncControlService.onHandleIntent body is return-void only; FindDeviceStatusManagerInternal.get(this).open/close is never reached for async.open/async.close",
+    "CloudControlConfigProvider.call and OfflineFindProvider.call both always return a Bundle{result=false, message='not available', code=10000} for every method name; CloudControlConfig.get/ServerProtocol.openOffLineFind/closeOffLineFind/pullDeviceFcsnInfo/fetchOfflineLocations/SimpleRequest HTTP geocoding are never reached",
+    "CloudIdProvider.call always returns null for every caller/method",
+    "FcsnProvider.checkRequestPackageAvailable always returns false; getSessionKey/reportLocationInfo always return null via call()'s own pre-existing denied-caller branch",
+    "SecurityDeviceCredentialService$_Stub.isThisDeviceSupported always returns false; forceReload/getSecurityDeviceId/sign all throw ErrorCodeRemoteException.create(-100) on every call via their own pre-existing guard",
+    "BatchJobService.onStartJob always returns false without constructing a BatchJobExecutor; BatchJobExecutor.executeAllJobs is never reached from any relay receiver or FcsnProvider trigger",
+    "Package signature: com.xiaomi.finddevice keeps sharedUserId=android.uid.finddevice and is re-signed with the project's shared platform key via build_all.py's existing signing flow, consistent with every other DUMMY-STUB/patch in this project",
+    "Manifest/components unchanged: same package name, same sharedUserId, same exported Service/Provider/Receiver declarations, same actions/authorities/permissions as the real FindDevice.apk (dex-only patch, no apktool resource rebuild touches AndroidManifest.xml content)"
+  ]
+}

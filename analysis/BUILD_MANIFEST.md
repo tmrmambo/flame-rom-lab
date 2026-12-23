@@ -20,5 +20,7 @@ NOT verified: ART bytecode verification, runtime behaviour, the self-sign + allo
 | com.miui.notification | product/app/MIUINotificationCenterT/MIUINotificationCenterT.apk | 10379600 | 11131217 | 1 | classes.dex | yes | 89f35f490788a69435830f8394100ba0e42cd01740a1d8935bfcc63b133d0027 |
 | com.miui.guardprovider | product/app/MIUIGuardProviderGlobal/MIUIGuardProviderGlobal.apk | 7265857 | 7346117 | 1 | classes.dex | yes | f25a48586648e004b18b69f5cc0e42bd16aef1c0dd57aa2d6b726d5e0e8aec3b |
 | com.miui.daemon | system_ext/app/MiuiDaemon/MiuiDaemon.apk | 1729217 | 1819089 | 10 | classes.dex | yes | 07c9c47a13f706cfd2079b90888b20f6f97cddb0949b3ce6cbec8870cc14380f |
+| com.xiaomi.joyose | mi_ext/product/app/Joyose/Joyose.apk | 2094875 | 2184192 | 33 | classes.dex | yes | 94dc820a986cf5d626d74f718e6a58e625df9362a2d88cc73d93efd95ededd85 |
+| com.miui.analytics | product/app/AnalyticsCore/AnalyticsCore.apk | 1426735 | 1426518 | 14 | classes.dex | yes | 2dd27333687ec510935fd668574af1e03687115941bc5172f2d0dbd1f4cf2723 |
 
 Not in this table: com.android.htmlviewer (pilot, GitHub release pilot-htmlviewer-1, sha256 CF7E2C49...), com.android.settings (not patched), com.android.phone (not patched).

@@ -11,9 +11,10 @@ HERE="$PWD"; BIN="$HOME/lab-bin"; export PATH="$BIN:$PATH"
 OUT="$HERE/trippoint_charginghal_out"; mkdir -p "$OUT/dtb" "$OUT/charginghal" "$OUT/meta"
 W="$HOME/work"; mkdir -p "$W"; cd "$W"
 
-echo "::group::dtc + extra apt deps"
-sudo apt-get update -qq
+echo "::group::setup_tools (simg2img/lpunpack/etc, same as every other deep-analysis job) + dtc"
+bash "$HERE/ci/setup_tools.sh"
 sudo apt-get install -y -qq device-tree-compiler 2>&1 | tail -n 3
+command -v simg2img lpunpack dtc
 echo "::endgroup::"
 
 echo "::group::download firmware (full package this time: super + boot + vendor_boot + dtbo)"

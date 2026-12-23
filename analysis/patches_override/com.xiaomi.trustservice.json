@@ -1,0 +1,9 @@
+{
+  "package": "com.xiaomi.trustservice",
+  "note": "Mechanism (A) pilot, owner decision 2026-12-24: manifest android:enabled=false on the 2 network-touching services (X3 recheck, analysis/DECISIONS.md), rest of the package (remote/watch unlock, secure camera, Notes encryption) stays exactly as shipped. Full apktool resource decode/rebuild (ci/patch_apk_override.py), not the dex-only patch_apk.py route.",
+  "disable_components": [
+    "com.xiaomi.trustservice.rootpub.PubCertRevise",
+    "com.xiaomi.trustservice.ota.SocidProvision"
+  ],
+  "patches": []
+}

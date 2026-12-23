@@ -25,3 +25,14 @@ NOT verified: ART bytecode verification, runtime behaviour, the self-sign + allo
 | com.xiaomi.finddevice | system_ext/priv-app/FindDevice/FindDevice.apk | 5519396 | 5489258 | 11 | classes.dex | yes | 3bd844fd42e308b1d134ca190db22fdbbf9ee996fe8e19e7d4b2073894750e37 |
 
 Not in this table: com.android.htmlviewer (pilot, GitHub release pilot-htmlviewer-1, sha256 CF7E2C49...), com.android.settings (not patched), com.android.phone (not patched).
+
+## Component-override builds (mechanism A, owner decision 2026-12-24)
+
+Built by `ci\patch_apk_override.py` from the ORIGINAL apk with `analysis\patches_override\<pkg>.json`: FULL apktool resource decode (not dex-only), `android:enabled="false"` set on the named components, full rebuild, zipalign + signed with the same local key. Verification (`--verify`): (1) manifest line-diff asserts the ONLY change from the original is the intended `android:enabled="false"` addition(s) -- every other attribute/component/permission identical; (2) independent dex-only decode of original vs output, classes matched by their real `.class` line (not file path, since apktool's Windows case-collision `.1` suffix can land on either twin between two decodes), normalized (strip `.line`/comments, canonicalize labels, elide the baksmali default-static-value quirk) -- must be byte-identical for every class outside `patches`; (3) `aapt2 dump badging` (package/version/permissions/sdk/shared-user-id/native-code) identical. NOT verified: ART bytecode verification, runtime behaviour, install on a phone.
+
+Known, accepted blast-radius note: unlike the dex-only `patch_apk.py` route, a FULL apktool rebuild touches far more than the manifest -- resources.arsc is regenerated and many `res/*` entries are renamed (apktool restores canonical `res/<type>/<name>.xml` names for entries the original build tool had stored under obfuscated short names like `res/-1.xml`; confirmed via the trustservice pilot: 183 content-changed + ~525 renamed entries for a 2-component edit). This is now understood as cosmetic repackaging noise, not a functional change -- the 3-step verify above is what actually proves nothing else moved.
+
+| package | partition path | disabled components | mixed dex patches | verified | sha256 |
+|---|---|---|---|---|---|
+| com.xiaomi.trustservice | product/app/MiTrustService/MiTrustService.apk | rootpub.PubCertRevise, ota.SocidProvision | none (pure override) | yes (ALL OK) | fe19c3f3688437fa177b99c048fb5c6e128ae3e1992fef8d9bb0a29f83556692 |
+

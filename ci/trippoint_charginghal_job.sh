@@ -111,8 +111,8 @@ TARGETS=(
   "vendor/bin/hw/android.hardware.health-service.qti"
   "vendor/bin/hw/android.hardware.usb-service.qti"
   "vendor/bin/hw/android.hardware.usb.gadget-service.qti"
-  "vendor/lib/modules/qti_battery_charger_main.ko"
-  "vendor/lib/modules/charger-ulog-glink.ko"
+  "vendor_dlkm/lib/modules/qti_battery_charger_main.ko"
+  "vendor_dlkm/lib/modules/charger-ulog-glink.ko"
   "vendor/etc/charger_diag.cfg"
 )
 KW='limit|cap[a-z]*|80%|health|protect|current_max|voltage_max|charg|jeita|taper|fcc\b|cv_|battery|thermal|throttl'

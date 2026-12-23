@@ -22,3 +22,10 @@ mi_ext|/product/data-app/MIUICompassGlobal/MIUICompassGlobal.apk
 mi_ext|/product/app/Joyose/Joyose.apk
 system_ext|/priv-app/FindDevice/FindDevice.apk
 product|/app/AnalyticsCore/AnalyticsCore.apk
+product|/app/MiTrustService/MiTrustService.apk
+mi_ext|/product/priv-app/MIUIContactsTGlobal/MIUIContactsTGlobal.apk
+product|/data-app/MIUINotes/MIUINotes.apk
+system|/priv-app/TeleService/TeleService.apk
+system_ext|/priv-app/MiIntentResolver/MiIntentResolver.apk
+product|/data-app/MIUIDeskClockGlobal/MIUIDeskClockGlobal.apk
+system_ext|/priv-app/MiuiSystemUI/MiuiSystemUI.apk

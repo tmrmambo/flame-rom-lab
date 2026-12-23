@@ -42,7 +42,7 @@ D = {
 "com.xiaomi.calendar": ("日历", "用谷歌日历替代", "owner决定走可卸载路线"),
 "com.miui.fm": ("收音机(FM radio)", "需要线控耳机的用户会受影响", "owner决定走可卸载路线"),
 "com.miui.fmservice": ("收音机后台服务", "配合fm一起", "owner决定走可卸载路线"),
-"com.miui.compass": ("指南针", "可装第三方指南针App替代", "无任何引用,owner最终确认删除"),
+"com.miui.compass": ("指南针", "可装第三方指南针App替代(若选择卸载)", "权限/联网核实无违规:唯一的联网是气压计高度校准(查当地气压,需用户先授权定位权限才会触发),无umeng/getui等SDK真实代码(之前字符串扫描误报),owner改判保留可卸载"),
 "com.mi.android.globalFileexplorer": ("文件管理器", "靠Google DocumentsUI(已确认预装)或自装文件管理App", "权限面超出定位(IMEI+全部账号列表),owner最终确认删除"),
 "com.xiaomi.scanner": ("扫一扫(二维码/条码)", "可用谷歌相机/Google Lens替代", "owner决定走可卸载路线"),
 "com.android.soundrecorder": ("录音机", "基础录音功能没了;通话录音基础功能不依赖它,AI转写功能依赖它会丢", "owner决定走可卸载路线"),

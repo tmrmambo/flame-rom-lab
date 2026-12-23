@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "smoke | tools | trial-super"
+        description: "smoke | tools | trial-super | ... | trippoint"
         required: true
         default: smoke
       firmware_url:
@@ -539,6 +539,25 @@ jobs:
         with:
           name: apex
           path: bundle_apex.tar.gz
+          compression-level: 0
+          retention-days: 3
+
+  trippoint:
+    if: ${{ inputs.mode == 'trippoint' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash ci/free_space.sh
+      - name: Trip-point DTB + charging-HAL blind spot
+        env:
+          URL: ${{ inputs.firmware_url }}
+        run: bash ci/trippoint_charginghal_job.sh "$URL"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: trippoint_charginghal
+          path: trippoint_charginghal_out.tar.gz
           compression-level: 0
           retention-days: 3
 

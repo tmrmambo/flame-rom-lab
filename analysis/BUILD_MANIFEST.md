@@ -35,4 +35,5 @@ Known, accepted blast-radius note: unlike the dex-only `patch_apk.py` route, a F
 | package | partition path | disabled components | mixed dex patches | verified | sha256 |
 |---|---|---|---|---|---|
 | com.xiaomi.trustservice | product/app/MiTrustService/MiTrustService.apk | rootpub.PubCertRevise, ota.SocidProvision | none (pure override) | yes (ALL OK) | fe19c3f3688437fa177b99c048fb5c6e128ae3e1992fef8d9bb0a29f83556692 |
+| com.android.contacts | mi_ext/product/priv-app/MIUIContactsTGlobal/MIUIContactsTGlobal.apk | cloudbackup.ContactsCloudBackupService, MiCloudSyncDeleteContactsService, MiCloudSyncDeleteContactsReceiver, DumpLogProvider | none (pure override) | yes (ALL OK, 19194 classes compared) | fb3b06b26464516a625cb6a88b15c8c2692dc45631e67f0b333344a87382fa9c |
 

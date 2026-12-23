@@ -19,3 +19,6 @@ product|/app/MIUINotificationCenterT/MIUINotificationCenterT.apk
 system_ext|/app/MiuiDaemon/MiuiDaemon.apk
 product|/app/MIUIGuardProviderGlobal/MIUIGuardProviderGlobal.apk
 mi_ext|/product/data-app/MIUICompassGlobal/MIUICompassGlobal.apk
+mi_ext|/product/app/Joyose/Joyose.apk
+system_ext|/priv-app/FindDevice/FindDevice.apk
+product|/app/AnalyticsCore/AnalyticsCore.apk

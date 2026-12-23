@@ -18,3 +18,4 @@ mi_ext|/product/priv-app/MIUIGlobalMinusScreenWidget/MIUIGlobalMinusScreenWidget
 product|/app/MIUINotificationCenterT/MIUINotificationCenterT.apk
 system_ext|/app/MiuiDaemon/MiuiDaemon.apk
 product|/app/MIUIGuardProviderGlobal/MIUIGuardProviderGlobal.apk
+mi_ext|/product/data-app/MIUICompassGlobal/MIUICompassGlobal.apk

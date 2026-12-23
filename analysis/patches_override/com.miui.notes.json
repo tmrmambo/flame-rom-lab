@@ -1,0 +1,12 @@
+{
+  "package": "com.miui.notes",
+  "note": "Mechanism (A), owner decision 2026-12-24. 2026-12-23 investigation found 5 override-safe components, confirmed via labq.py who that nothing else depends on any of them: NotesSyncService (micloud notes/todo sync engine), NoteSettingsBackupService (app-settings cloud backup/restore), com.miui.todo.cloudservice.PushReceiver (triggers cloud sync on a micloud push payload), CTAProvider (exposes cloud-service consent state to micloud agents, no local function), DumpLogProvider (bugreport dump, same pattern as contacts/deskclock/trustservice). Core local note-taking function (create/edit/delete, local search, widgets, floating note) untouched.",
+  "disable_components": [
+    "com.miui.notes.cloudservice.NotesSyncService",
+    "com.miui.notes.backup.NoteSettingsBackupService",
+    "com.miui.todo.cloudservice.PushReceiver",
+    "com.miui.notes.cta.CTAProvider",
+    "com.miui.bugreport.logprovider.DumpLogProvider"
+  ],
+  "patches": []
+}

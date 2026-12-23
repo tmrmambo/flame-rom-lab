@@ -75,7 +75,7 @@ _LINE_DIRECTIVE_RE = re.compile(r"^\s*\.line\s+\d+\s*$")
 # baksmali sometimes prints an explicit zero-value initializer on a static field (".field ... X:Z = false")
 # and sometimes omits it when the value already equals the type's implicit default -- functionally identical
 # under ART's static-field zero-initialization, not a real difference. Strip it either way for comparison.
-_FIELD_DEFAULT_RE = re.compile(r"^(\.field\b.*:[^\s=]+)\s*=\s*(false|null|0x0|0L|0)\s*$")
+_FIELD_DEFAULT_RE = re.compile(r'^(\.field\b.*:[^\s=]+)\s*=\s*(false|null|0x0L?|0L|0\.0f?|0|"")\s*$')
 
 
 def _normalize_smali(text):

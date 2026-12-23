@@ -1,0 +1,11 @@
+{
+  "package": "com.android.contacts",
+  "note": "Mechanism (A), owner decision 2026-12-24. 2026-12-22 investigation (owner excluded push.ContactsPushReceiver from the disable list -- kept in case MiPush is ever retained and a genuinely useful notification needs it). Final override set = 4 manifest components (3 logical items): cloudbackup.ContactsCloudBackupService (MiCloud contacts cloud-backup), MiCloudSyncDeleteContactsService + its Receiver (MiCloud sync-delete relay), DumpLogProvider (bugreport log dump, same pattern already used on trustservice/deskclock/notes). Core local contacts/dialer function untouched.",
+  "disable_components": [
+    "com.android.contacts.cloudbackup.ContactsCloudBackupService",
+    "com.miui.receiver.MiCloudSyncDeleteContactsService",
+    "com.miui.receiver.MiCloudSyncDeleteContactsReceiver",
+    "com.miui.bugreport.logprovider.DumpLogProvider"
+  ],
+  "patches": []
+}

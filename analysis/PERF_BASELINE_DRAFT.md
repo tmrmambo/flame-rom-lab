@@ -40,7 +40,7 @@ compensation 7884
 | (b) 省电/体验类降频 | 6 个独立触发点 | 清理目标，已给出候选方案 |
 | (c) Joyose 本地写死默认值 | 1 个 APK（整包，内含约 10+ 个 cap 相关 key） | 清理目标 = 删除整个包（owner 已定） |
 
-**最重要的判断**：清掉 (b)(c) 之后，(a) 类用的是完全独立的另一套机制（内核 thermal driver 的 trip point，以及 mi_thermald 在所有 17 个场景配置里都相同的 `TEMP_STATE`/`TTJ` 阶梯），不经过 Joyose、不经过 PowerKeeper 的云控/省电开关、也不经过 `framepredict_dynconfig`。删除 Joyose + 清理 PowerKeeper 省电降频 + 清空 framepredict 温度天花板，**不会触及、不会误删这条安全线**。但有两个尚未证实的细节见第4节（内核真实 critical/shutdown trip 点数值未读到；`thermal-*.conf` 之间仍有差异，需要选定一份"去掉保守梯度、只留顶部安全阶梯"的统一模板）。
+**最重要的判断**：清掉 (b)(c) 之后，(a) 类用的是完全独立的另一套机制（内核 thermal driver 的 trip point，以及 mi_thermald 在所有 17 个场景配置里都相同的 `TEMP_STATE`/`TTJ` 阶梯），不经过 Joyose、不经过 PowerKeeper 的云控/省电开关、也不经过 `framepredict_dynconfig`。删除 Joyose + 清理 PowerKeeper 省电降频 + 清空 framepredict 温度天花板，**不会触及、不会误删这条安全线**。**内核真实 trip point 数值已于2026-12-22确认（见第7.A节）**：GPU/NPU 的 `tj_cfg`/`junction-config`=95°C passive（与 TTJ 软限数值重合），CPU/GPU/NPU/Modem 共有的 `hot`=115°C，PMIC 温度区（`pm6450_tz` 等）的 `critical`=145°C 是目前读到的最高硬件判据；`thermal-*.conf` 之间仍有差异，需要选定一份"去掉保守梯度、只留顶部安全阶梯"的统一模板，见第4节。
 
 ---
 
@@ -49,7 +49,7 @@ compensation 7884
 ### 1.1 内核 thermal driver 的 trip point（最底层，独立于一切用户态服务）
 - 实现路径：`/sys/class/thermal/thermal_zone<N>/trip_point_<N>_temp`、`trip_point_<N>_type`，由内核 thermal 驱动直接管理，thermal HAL（`vendor/bin/hw/android.hardware.thermal-service.qti`，219784 字节，已提取于 `thermal_out/bin/bin_hw_android.hardware.thermal-service.qti`）只是读出来转发给 Android `IThermal` AIDL 接口。
 - 证据：`thermal_out/thermal_hal.strings.txt` 命中 `/sys/class/thermal/thermal_zone%d/trip_point_%d_temp`、`trip_point_%d_type`、"Trip:"、"high trip:" 等标准 Qualcomm thermal HAL 字符串。
-- 触发阈值：**未读到具体数值**。这些数值写在内核 DTS/DTB（thermal zone 节点的 `trips` 子节点）里，本项目当前只提取了 AP 分区的 avb/dtbo 元信息（`bundle/avb/dtbo.txt`），没有解出 dtb 二进制内容，无法静态读出 critical/shutdown 的具体摄氏度。**这是本调查最大的未解决项，见第4节。**
+- 触发阈值：**已确认（2026-12-23，见第7.A节）**。15个dts文件（dtbo.img 4个overlay + vendor_boot.img 11个board变体）已用dtc反编译并逐一解析：CPU/GPU/NPU/Modem/DDR/AOSS等核心zone最高只到`hot`=115°C（无critical），GPU/NPU各有一条`tj_cfg`/`junction-config`=95°C passive（与TTJ软限数值重合），CPU次要核心另有110°C的`cpuN-emerg-cfg`；真正带`critical`=145°C的是三个PMIC温度区（`pm6450_tz`/`pm7250b_tz`/`pm8010e_tz`），通过cooling-map控制CPU/GPU的pause。详见第7.A节完整trip point清单。
 - 为什么这条线独立且安全：这是 Qualcomm 平台标准的 "critical trip → 内核直接触发 cpu hotplug / 强制关机" 机制，不依赖任何 Xiaomi 用户态进程，Joyose/PowerKeeper 完全没有写 `sysfs_thermal` 的权限（见 V12 报告 sepolicy 分析：`joyose_app` 只能读 `sysfs_thermal`，不能写）。删除 Joyose、清理 PowerKeeper 不会影响它。
 
 ### 1.2 mi_thermald 的跨场景共享安全阶梯 + TTJ 软限
@@ -178,7 +178,7 @@ Joyose 已被 owner 判定 DELETE（`analysis/DECISIONS.md` 2026-12-03d）。以
 
 ## 4. 还没查清楚 / 需要真机验证的点
 
-1. **内核 thermal trip point 的真实数值（critical/shutdown 摄氏度）未读到**。本项目当前提取的 bundle 只有 AVB/DTBO 元信息（`bundle/avb/dtbo.txt`），没有解出 DTB 二进制内容。需要：解包 `dtbo.img`/`boot.img` 里的设备树，或者刷机后用 `cat /sys/class/thermal/thermal_zone*/trip_point_*_temp` 在真机上直接读。这是第1.1节安全线"具体多少度"的唯一缺口。
+1. **内核 thermal trip point 的真实数值 —— 已确认（2026-12-23，见第7.A节）**。`trippoint_charginghal_out/dtb/` 下 dtbo.img 的4个overlay fragment + vendor_boot.img 的11个board变体，共15个dts文件已用dtc反编译并逐一解析。结论：CPU/GPU/NPU/Modem/DDR/AOSS核心zone最高只到`hot`=115°C（无critical trip）；GPU/NPU各有一条`tj_cfg`/`junction-config`=95°C passive，与mi_thermald的TTJ软限数值重合；CPU次要核心另有110°C的`cpuN-emerg-cfg`；真正带`critical`=145°C的是三个PMIC温度区（`pm6450_tz`/`pm7250b_tz`/`pm8010e_tz`），通过cooling-map控制CPU/GPU pause，是目前读到的最高硬件判据。第1.1节安全线"具体多少度"的缺口已解决，完整清单见第7.A节表格。
 2. **`thermal-*.conf` 里跨场景一致的 TEMP_STATE 阶梯（45/48/51/53°C）和 TTJ=95°C 软限，是否就是 owner 想要保留的"唯一一条红线"，还是说应该进一步把 SS-CPU0/SS-CPU6 的降频起点也统一推迟到接近 95°C**：本文档第1.3节给了技术方向，但具体推到多少度、要不要保留"分阶段降频"（避免到了临界点直接断崖式砍到最低频而不是线性降），需要 owner 决策 + 真机测试 CPU 在接近 TTJ 时的实际降频行为（当前没有任何一份场景配置测试过"全程不降频直到 90°C+"的真实稳定性）。
 3. **`/odm/etc/*.conf` 和 `/odm` 分区内容完全没有解包核实**（V13 报告已指出），`thermal-*.conf` 的优先级关系（`/vendor/etc/` vs `/odm/etc/` vs `/data/vendor/thermal/config/`）需要在真机上用 `cat /data/vendor/thermal/thermal-global-mode` 和 `cat /data/vendor/thermal/last_thermal.dump` 核实当前实际生效的是哪一份。
 4. **`miuibooster` 原生二进制（`/system_ext/xbin/miuibooster`）未被解包分析**，`framepredict_dynconfig.xml` 的 `<thermal>` 温度天花板表具体怎么被消费（是真的做 `cpufreq` 限频，还是只是给某种"帧率预测"算法的输入参考值）未经代码级验证，只能从 XML 本身的语义（字段名 `freqbig`/`freqpri`/`glv`）推断。若要彻底确认，需要：(a) 从固件里 pull 出 `miuibooster` 二进制做静态分析，或 (b) 真机上把这份 XML 清空/改成"不限制"后跑 `cat /sys/devices/system/cpu/cpu*/cpufreq/scaling_cur_freq` 在 25-40°C 室温下观察频率是否仍被人为压低。
@@ -342,7 +342,7 @@ Joyose 已被 owner 判定 DELETE（`analysis/DECISIONS.md` 2026-12-03d）。以
 
 ---
 
-### 6.3 充电功率/充电速度限制排查——结论：**已排查，未发现独立于温度安全线之外的限制证据**
+### 6.3 充电功率/充电速度限制排查——结论：**已排查，未发现独立于温度安全线之外的限制证据（原7个盲区二进制已于2026-12-23补充排查，见第7.B节，结论有更新）**
 
 #### 6.3.1 排查方法与范围边界
 
@@ -375,3 +375,135 @@ Joyose 已被 owner 判定 DELETE（`analysis/DECISIONS.md` 2026-12-03d）。以
 | **未排查范围**：`vendor/bin/hw/vendor.xiaomi.hardware.micharge-service`（小米专有充电HAL，IMiCharge接口）、`android.hardware.health-service.qti`、`android.hardware.usb(.gadget)-service.qti`、`qti_battery_charger_main.ko`、`charger_diag.cfg` | 6.3.1节"明确的盲区"列出的文件名/大小/selinux标签，均来自`bundle/filelists/vendor.tsv`，但二进制内容从未提取 | `/vendor/bin/hw/`、`/vendor/lib/modules/`、`/vendor/etc/` | **未知——本次调查明确排查但未能下结论**，不是"确认没有限制"，而是"现有素材覆盖不到" | 若owner要彻底排除"独立于温度安全线之外的充电功率/电池健康软性限制"的可能性，下一步需要：(a) 从固件镜像里把 `vendor/bin/hw/`、`vendor/lib/modules/` 实际的二进制内容解包出来（当前`bundle/tree/`没有保留这些文件，需要回到原始镜像重新提取vendor分区），(b) 对 `vendor.xiaomi.hardware.micharge-service`、`android.hardware.usb(.gadget)-service.qti`、`qti_battery_charger_main.ko` 做完整 strings 分析并专门搜索"limit/cap/80%/health/protect/current_max/voltage_max"等充电限制类关键词（而不是像`q_elf.py`那样只找URL/host），(c) 若条件允许，真机上 `cat /sys/class/power_supply/battery/charge_control_limit` 在不同充电场景下观察该值是否被动态改写 |
 
 **任务2总结论**：在本项目已解包、已做过strings分析的全部范围内（`mi_thermald`温度场景、`hypsys_vendor`诊断模块、`battery_info.xml`只读映射、`charger`/`charge_logger`标准组件），**没有发现独立于温度安全线之外的充电功率/充电速度限制证据**，目前能查到的充电相关逻辑确实全部是温度监控性质，与草案1.2节的结论一致。但这个"未发现"是有明确边界的——**`vendor/bin/hw/`下的小米专有充电HAL（`micharge-service`）、标准USB/health HAL、以及内核充电驱动模块（`qti_battery_charger_main.ko`）这三类最可能携带"软性充电限制"（如电池健康80%上限之类）的二进制，整个项目历史上从未被提取和做过字符串分析**，之前"micharge ELF has string ro.miui.region only"的记录只是网络端点扫描的副产品，不能当作对充电限制问题的有效排查。因此本节的结论是"**已排查但未发现**"，不是"**已证明不存在**"，建议作为独立待办项列入第4节的后续验证清单。
+
+**更新（2026-12-23，见第7.B节）**：上述7个盲区二进制已全部补充排查完毕。结论有实质性更新——`qti_battery_charger_main.ko`（内核充电驱动模块）**确认存在**按thermal分级的FCC快充电流限流表（`thermal_fcc_step`/`thermal_fcc_ua`）和58.0°C电池温度触发的"强制切换充电状态"逻辑，且`charge_control_limit`这个sysfs节点的真正写入方已确认就是这个模块（此前6.3.2节的遗留疑问已解决）。但仍未找到"电池健康80%上限"的具体数值字面量。其余6个文件（`micharge-service`疑似有转发接口但无具体数值、`health-service.qti`/`usb-service.qti`/`charger-ulog-glink.ko`/`charger_diag.cfg`确认没有、`usb.gadget-service.qti`命中的是标准PD协议限电非JEITA）结论不变。详见第7.B节逐项证据。
+
+---
+
+## 7. 内核trip point真实数值 + 充电HAL盲区补充调查（2026-12-23）
+
+状态：**补充调查，仍是静态分析，未执行任何改动**。原始数据来自新鲜从固件抽取的 `trippoint_charginghal_out/`（dtbo.img + vendor_boot.img 的设备树已用 dtc 反编译为 15 个 .dts 文本；7 个此前从未提取过的充电相关二进制已做完整 strings 分析）。本节解决第1.1节"未读到具体数值"和第6.3节"已排查但未发现≠已证明不存在"这两个缺口，1-6节内容不改动。
+
+### 7.A 内核 trip point 真实数值（解决第1.1/1.3/4.1/4.2节的缺口）
+
+#### 7.A.1 数据来源与方法
+
+- `dtbo.img` 拆出 4 个 overlay fragment（`dtbo.img.fdt0~3.dts`，对应不同 AP 分区变体但内容基本一致），`vendor_boot.img` 自带的 `vendor_boot_dtb` 拆出 11 个 board/SoC 变体（`vendor_boot_dtb.fdt0~10.dts`）。15 个 dts 文件逐一解析，提取每个 `thermal-zones` 节点下 `trips { tripN { temperature; type; hysteresis; } }` 的原始十六进制毫摄氏度值，换算为摄氏度（`value_mdeg / 1000`）。
+- 共解析出 77 个不同名称的 thermal zone、570 次节点出现（跨15文件）、1365 条 trip 记录。11 个 vendor_boot 变体中，CPU/GPU/NPU/Modem 核心相关 zone 的 trip 数值**逐变体完全一致**（见下方表格，已核对全部11份），只是部分变体缺少 `cpu-0-4/5`、`cpu-1-4~7`、`nspss-*`、`gpuss-0/1`（拆分双 GPU 核）等次要/可选 zone（手机号/平台裁剪差异），数值本身不随变体漂移。
+
+#### 7.A.2 CPU/GPU/SoC 核心硅片相关 zone（节点名含 cpu/gpu/cpuss/gpuss/mdmss/nspss/aoss/ddr 等）
+
+| Zone（节点名） | 挂载的 thermal-sensors | trip 名 | 温度(°C) | type | 证据位置 |
+|---|---|---|---|---|---|
+| `cpu-0-0` / `cpu-1-0`（大核集群各自首个核心） | phandle `0x163/0x178 0x01` 等 | thermal-engine-config | 125 | passive | `vendor_boot_dtb.fdt0.dts:8708-8734`附近同构节点 |
+| | | thermal-hal-config | 125 | passive | 同上 |
+| | | reset-mon-cfg | **115** | **hot** | 同上 |
+| `cpu-0-1~5` / `cpu-1-1~7`（大核集群其余核心） | 同上 | thermal-engine-config / thermal-hal-config | 125 / 125 | passive / passive | — |
+| | | cpuN-emerg(0)-cfg | **110** | passive | — |
+| | | reset-mon-cfg | **115** | **hot** | — |
+| `cpuss-0` / `cpuss-1`（CPU cluster 聚合传感器） | phandle `0x163/0x16b 0x01~0x02` | thermal-engine-config | 125 | passive | — |
+| | | reset-mon-cfg | **115** | **hot** | — |
+| `gpuss` / `gpuss-0` / `gpuss-1`（GPU） | phandle `0x163/0x16b 0x0b~0x0d` | thermal-engine-config / thermal-hal-config | 125 / 125 | passive / passive | `vendor_boot_dtb.fdt0.dts:8708-8737` |
+| | | **tj_cfg** | **95** | **passive** | `vendor_boot_dtb.fdt0.dts:8727-8732`（`temperature=<0x17318>`=95000m°C, `hysteresis=<0x1388>`=5°C） |
+| | | reset-mon-cfg | **115** | **hot** | `vendor_boot_dtb.fdt0.dts:8734` |
+| `nspss-0~2`（NPU/AI加速器） | phandle `0x178 0x05~0x07` | thermal-engine-config / thermal-hal-config | 125 / 125 | passive / passive | — |
+| | | junction-config | **95** | passive | 与GPU的`tj_cfg`同温度、同语义（结温） |
+| | | reset-mon-cfg | **115** | **hot** | — |
+| `mdmss-0~3`（Modem子系统） | phandle `0x176/0x178 0x0a~0x0d` | thermal-engine-config | 125 | passive | — |
+| | | reset-mon-cfg | **115** | **hot** | — |
+| `ddr` | phandle `0x176/0x178 0x01/0x09` | thermal-engine-config | 125 | passive | — |
+| | | ddr0-config | **90** | passive | — |
+| | | reset-mon-cfg | **115** | **hot** | — |
+| `aoss-0` / `aoss-1`（Always-On子系统） | phandle `0x163/0x176/0x178` | thermal-engine-config | 125 | passive | — |
+| | | reset-mon-cfg | **115** | hot（部分变体此节点type写成passive，温度仍115，见`fdt5~9.dts`） | — |
+
+**关键结论1：所有 CPU/GPU/NPU/Modem 核心 zone 都没有 `critical` trip**，这15个dts文件里出现 `critical` 类型的，只有 PMIC 温度区（7.A.3节）。换句话说，**内核层面对核心硅片的最高分级是 `hot`=115°C**（触发 cdev 降频/关核），再往上没有内核直接触发的"critical→强制关机"动作——这和1.1节原先猜测的"critical trip 直接关机"机制不完全吻合，需要owner知悉这个更正。
+
+**关键结论2：GPU（`gpuss`系列）和 NPU（`nspss`系列）各有一条命名为 `tj_cfg`/`junction-config` 的 trip，数值精确为 95°C passive**，与软件侧 mi_thermald 的 TTJ=95°C 软限**数值完全相同**。这不是巧合——`tj_cfg`（tj = thermal junction，结温）这个命名本身就在呼应 TTJ 的定义。可以认为：**95°C 这个数字在内核 DTS 里确实有一条硬件侧 trip 与之对应（GPU/NPU 的 tj_cfg/junction-config），但 CPU（`cpu-*`/`cpuss-*`）系列没有 95°C 这一级**，CPU 这边比 95°C 更早触发的是 110°C 的 `cpuN-emerg-cfg`（仅次要核心有）和 115°C 的 `reset-mon-cfg`（hot，全部核心都有）。
+
+**关键结论3：触发顺序对比（以GPU为例）**：35-53°C（mi_thermald软件调度，2.1/1.2节）→ **95°C（DTS硬件 tj_cfg，本次新确认）与TTJ软限同时到达，两者几乎是同一道线**→ 115°C（DTS硬件 hot/reset-mon-cfg，比95°C晚20°C触发）→ 125°C（DTS硬件 passive，thermal-engine-config/thermal-hal-config，理论上比hot还高，命名虽是passive但数值更高，需留意这是"工程/HAL侧的另一级配置"而非线性递增的用户可见序列）。CPU核心没有95°C这一级，其"早于115°C hot"的下一级是110°C的emerg-cfg（仅部分核心）。**95°C软限对GPU/NPU而言不早不晚、基本贴着硬件tj_cfg走；对CPU而言95°C软限比最近的硬件档位（110°C emerg-cfg）更保守、提前15°C就收紧了**。
+
+#### 7.A.3 外围/电池/充电口/PMIC其他rail相关 zone（节点名含 battery/chg/pm6450_tz 等）
+
+| Zone | thermal-sensors | trip | 温度(°C) | type | 证据位置 |
+|---|---|---|---|---|---|
+| `pm6450_tz`（PMIC温度，供CPU0-3 cooling-map用） | phandle `0x08` | trip0 | 95 | passive | `dtbo.img.fdt0.dts:467-472` |
+| | | trip1 | 115 | hot | `dtbo.img.fdt0.dts:474-478` |
+| | | **trip2** | **145** | **critical** | `dtbo.img.fdt0.dts:480-484`（`temperature=<0x23668>`=145000m°C） |
+| `pm7250b_tz`（PMIC温度，供modem/CPU4-5 cooling-map用） | phandle `0x13` | trip0 | 90 | passive | `dtbo.img.fdt0.dts:1278`附近 |
+| | | trip1 | 115 | hot | 同上 |
+| | | **trip2** | **145** | **critical** | 同上 |
+| `pm8010e_tz`（PMIC温度） | phandle `0x0b` | trip0 | 95 | passive | `dtbo.img.fdt0.dts:541`附近 |
+| | | trip1 | 115 | hot | 同上 |
+| | | **trip2** | **145** | **critical** | 同上 |
+| `charger-therm`/`cpu_therm`/`quiet_therm`/`pa_therm1`/`pa_therm2`/`sys-therm-3/4/6/9` 等外设温度点 | 各自phandle | 仅1-2个 passive trip | 125（个别115/125混合，无一低于95） | passive | `dtbo.img.fdt0.dts` 对应节点 |
+| `pm7250b-bcl-lvl0~2`（电池电流限制告警） | phandle `0x14 0x05~07` | 3个trip | ≈0.0001/0.1/0.1（原始值极小，单位可能非标准毫摄氏度，疑为BCL电流/电压告警而非温度，需后续专项核实但不影响本节CPU/GPU结论） | passive | — |
+
+**关键结论4（owner最关心的问题的答案）**：真正拥有"critical"级别（145°C）、会被内核认定为硬件安全终点的，是三个 **PMIC 温度区**（`pm6450_tz`/`pm7250b_tz`/`pm8010e_tz`），不是 CPU/GPU 自身的 thermal zone。CPU/GPU/NPU 自己的 zone 最高只到 `hot`=115°C（无critical）。但 `pm6450_tz` 通过 cooling-map 直接控制 `cpu0_pause`~`cpu3_pause`（`dtbo.img.fdt0.dts:2656-2659`），`pm7250b_tz`/`pm7250b-bcl-lvl*` 控制 `cpu4_pause`/`cpu5_pause`/`modem_lte_dsc`等（`dtbo.img.fdt0.dts:2647-2653`），GPU 则被 `socd`节点下的`msm_gpu` cooling-map（`dtbo.img.fdt0.dts:2648`）控制——即 **CPU/GPU 的物理降频/关核动作，最终是被 PMIC 温度区的 trip（95/115/145°C）和 CPU/GPU 自身 zone 的 trip（95 tj_cfg GPU专属/110 emerg CPU专属/115 hot 全部）共同触发的，两条链路并行，145°C critical 是目前能读到的最高一级硬件判据**。
+
+综上，第1.1节"未读到具体数值"的缺口已解决：**内核trip point的真实物理安全线是 95°C（GPU/NPU的tj_cfg/junction-config passive，与TTJ软限数值重合）→ 110°C（CPU次要核心的emerg-cfg passive）→ 115°C（所有CPU/GPU/NPU/Modem/DDR/AOSS zone共有的hot）→ 145°C（PMIC pm6450_tz/pm7250b_tz/pm8010e_tz的critical，是目前读到的最高硬件判据）**。95°C TTJ软限相对GPU/NPU硬件trip几乎同步触发，相对CPU硬件trip（110/115°C）则提前15-20°C收紧，是比硬件更保守的软件层。
+
+---
+
+### 7.B 充电HAL盲区补充调查（解决第6.3节"已排查但未发现≠已证明不存在"的缺口）
+
+本次对第6.3.3节列为"未排查范围"的7个二进制/文件做了完整strings分析+关键词命中回查。逐个结论如下：
+
+#### 7.B.1 `vendor.xiaomi.hardware.micharge-service`（小米专有充电HAL，IMiCharge接口，103256字节）
+
+- 命中关键词：`current`（`current_now`）、`capacity`、`charge_control_limit`、`health`（仅作为HAL名字`android.hardware.health`出现）。
+- 核实结果：命中的 `/sys/class/power_supply/battery/charge_control_limit`（`vendor.xiaomi.hardware.micharge-service.strings.txt:188`）、`/sys/class/qcom-battery/wlscharge_control_limit`（同文件:124,150,235）**都是只读/转发用的 sysfs 路径字符串**，这个ELF本身只实现 `getBatteryCommonInfo`/`setBatteryCommonInfo`/`getChargeCommonInfo`/`setChargeCommonInfo`/`getTypeCCommonInfo`/`setTypeCCommonInfo`（AIDL `IMiCharge` 接口方法名，`strings.txt:25,30,40,44,68`）几个读写透传方法，**没有看到任何方法体字符串、阈值常量或百分比字面量能证明它自己主动写入限充逻辑**——`charge_control_limit`/`wlscharge_control_limit` 这两个节点名更像是被这个服务转发读/写请求的"管道"，而不是它自己决策"充到80%就停"的地方。另见 `night_charging`（`:215,251`）、`quick_charge_type`（`:189,230,269`）、`smart_batt`（`:263,308`）这几个字段名，语义上像是"夜间充电/快充类型/智能电池健康"开关的转发，但同样只有路径名和方法名字符串，**没有具体数值（如80%、某mA/mV上限）**。
+- 结论：**看了，这是本次任务里最接近"软性充电限制"语义的二进制，但strings层面只找到"转发接口和sysfs路径名"，没有找到它自己写死的具体限值数字**。不能排除限值是从上游（qti_battery_charger_main.ko或ADSP固件）下发、这个HAL只是透传，但也不能证明"确实有限制"——因为连一个阈值常量都没读到。
+
+#### 7.B.2 `android.hardware.health-service.qti`（标准高通health HAL，237872字节）
+
+- 命中关键词：`health`（大量，但几乎全部是 `IHealth`/`healthd`/`HealthLoop`/`battery_scale.png` 等**HAL/charger UI动画自身的类名和资源名**，不是"电池健康限充"语义）、`current_max`/`voltage_max`（`strings.txt:503,552`，是 sysfs 路径 `%s/%s/current_max`、`%s/%s/voltage_max` 的格式化字符串，用于**读取并上报**`maxChargingCurrentMicroamps`/`maxChargingVoltageMicrovolts`这两个`HealthInfo`字段给上层，`strings.txt:268,543`）、`chargingPolicy`（`:417,569,622`，只是`healthd: setChargingPolicy fail`/`chargingPolicyPath not found`等错误日志，没有策略内容本身）。
+- 结论：**看了，"health"命中全部是误报**——这是AOSP标准 `IHealth` AIDL 实现 + `healthd_mode_charger`（断电开机充电动画），负责上报电池状态、画关机充电动画，**没有发现任何主动限充/降速逻辑**，`current_max`/`voltage_max` 是只读上报字段不是写入限制。
+
+#### 7.B.3 `android.hardware.usb-service.qti`（标准高通USB HAL，169800字节）
+
+- hits.txt 为空（`android.hardware.usb-service.qti.hits.txt` 无任何关键词命中）。
+- 结论：**看了，没有**。strings.txt 里没有 limit/cap/jeita/fcc/cv_/thermal 等任何关键词命中，判断这个二进制主要是USB模式切换/PD协商逻辑，和充电功率限制无关联字符串证据。
+
+#### 7.B.4 `android.hardware.usb.gadget-service.qti`（标准高通USB Gadget HAL，103424字节）
+
+- 命中关键词：`limit`（`restrict_cur`/`restrict_chg`/`moisture_detection_status`，`strings.txt`全文仅8行）。
+- 核实结果：`failed to de-limit USB charge current`/`limitPowerTransfer error`/`limitPowerTransfer in_limit: %d`/`failed to limit USB charge current`（完整命中见`android.hardware.usb.gadget-service.qti.hits.txt:1-7`）——**这是USB-C PD协议里"limitPowerTransfer"标准方法的实现日志**（Android `IUsbGadget`/`IUsb` AIDL接口定义的标准方法，用于协商可用充电功率上限，不是小米自定义的"电池健康/JEITA"限充），同时命中`/sys/class/qcom-battery/restrict_cur`、`/sys/class/qcom-battery/restrict_chg`——这两个节点名字面意义是"限制电流/限制充电"，但 strings 层面只看到错误日志（"failed to limit..."），没有看到具体数值常量。
+- 结论：**看了，有"功率限制"相关的标准PD协议代码路径（limitPowerTransfer+restrict_cur/restrict_chg sysfs节点），但没有找到JEITA温度分区或电池健康80%上限的证据**，这是USB-C PD协商层面的"对端请求限电"响应逻辑，不是电池保护策略。
+
+#### 7.B.5 `qti_battery_charger_main.ko`（内核充电驱动模块，刚从vendor_dlkm拉出，121816字节，未strip）
+
+- 命中关键词全部有意义，这是本次调查**唯一明确证实存在"软性充电功率限制机制"的二进制**：
+  - `thermal_fcc_ua`、`thermal_fcc_step`、`num_thermal_levels`、`curr_thermal_level`、`thermal_levels`（`strings.txt:1108-1132`）——FCC= Fast Charge Current，这是一套完整的"按thermal_level分级限制快充电流"的数据结构字段名。
+  - `qcom,thermal-mitigation`、`qcom,thermal-mitigation-step`（`:139,50`）——这是设备树里会配置的thermal mitigation电流表（DT属性名，本次dtb提取未在thermal-zones之外额外搜索这个属性值，具体每级多少mA未读到，只确认了"这个机制存在于驱动代码里"）。
+  - `3BATTERY_CHG: %s: Thermal levels should be in descending order`（`:88`）、`3BATTERY_CHG: %s: Incorrect num_thermal_levels`（`:29`）、`3BATTERY_CHG: %s: thermal_fcc_step %d is invalid`（`:112`）——驱动在初始化时校验"thermal分级表必须递减"，证明这是一个真实生效的多级限流表，不是摆设字符串。
+  - `3BATTERY_CHG: %s: POWER_SUPPLY_PROP_TEMP is %d, over 580`（`:218`）+ 紧接着 `6BATTERY_CHG: %s: battery force charging state during high temp`（`:219`）——**58.0°C（580，十分之一摄氏度为单位）电池温度阈值，触发"高温下强制切换充电状态"**，这是一条明确的JEITA风格温度保护日志，但具体"强制切换到什么状态"（停充/降流/涓流）strings层面看不出来，只能确认阈值=58.0°C和动作类别="force charging state"。
+  - `battery_chg_get_max_charge_cntl_limit`/`battery_chg_set_cur_charge_cntl_limit`/`battery_chg_get_cur_charge_cntl_limit`（`:485-487`，对应结构体方法`:1191-1195`）——充电控制限制（charge control limit）的get/set/get-max三个接口，这正是6.3.2节提到的"`charge_control_limit`这个sysfs节点此前没找到写入方，现在找到了"：**写入方就是这个内核模块自己**（`qti_battery_charger_main.ko`通过`battery_chg_set_cur_charge_cntl_limit`写`battery_psy_set_charge_current`），不是micharge-service或health HAL。
+  - 另有`POWER_SUPPLY_HEALTH_OVERHEAT`/`POWER_SUPPLY_HEALTH_WARM`/`POWER_SUPPLY_HEALTH_COOL`/`POWER_SUPPLY_HEALTH_COLD`等标准Linux power_supply健康状态枚举（`:200-213`），属于标准Android电池健康上报协议本身自带的常量，不是小米自定义的"80%保护"。
+- **没有找到的**：任何"80%"、"health cap"字面量，或具体mA/mV数值常量（thermal_fcc_ua的实际数值表是从设备树`qcom,thermal-mitigation`读入的运行时数据，不在.ko的静态字符串里，本次没有单独把这个DT属性的值从dtb里抠出来核对）。
+- 结论：**看了，有明确证据**。这个模块实现了(a) 按thermal level分级限流的FCC表（`thermal_fcc_step`/`thermal_fcc_ua`，具体mA数值未读到）、(b) 58.0°C电池温度触发"强制充电状态切换"（`POWER_SUPPLY_PROP_TEMP...over 580`，具体切换成什么状态未读到）、(c) `charge_control_limit`的实际写入方就是它自己（`battery_chg_set/get_cur_charge_cntl_limit`）。这是第6.3.3节"未排查范围"里唯一证实"软性充电功率限制"确实存在的二进制，但没有找到"电池健康80%上限"的字面证据——`charge_control_limit`接口是否被上层设成80%，取决于是谁调用`battery_chg_set_cur_charge_cntl_limit`传入什么值，这个调用方（很可能是上面7.B.1节的micharge-service或更上层framework）本次仍未定位。
+
+#### 7.B.6 `charger-ulog-glink.ko`（内核充电驱动模块，28576字节，未strip）
+
+- 命中关键词：`charg`（`charger_ulog`/`charger_ulog_glink`等自身模块名和日志函数名）。
+- 核实结果：全部24行strings（见`charger-ulog-glink.ko.strings.txt:1-24`）都是"ulog"（内核态环形日志缓冲）本身的初始化/配置/debugfs相关字符串（`charger_ulog_init`、`Error in creating charger_ulog`、`Couldn't set log_level`等），**没有任何温度、电流、电压、限制阈值相关内容**。
+- 结论：**看了，没有**。这是纯日志基础设施模块（给`qti_battery_charger_main.ko`等提供ulog/debugfs日志能力），不包含充电决策逻辑。
+
+#### 7.B.7 `charger_diag.cfg`（224字节小文件）
+
+- `file`命令识别为纯`data`（非文本），`charger_diag.cfg.hits.txt`为空（对全部关键词清单均无命中），`charger_diag.cfg.strings.txt`只提取出2字节不可读乱码（`charger_diag.cfg.strings.txt:1`）。
+- 结论：**看了，没有可读内容**。224字节大概率是二进制结构体（非ASCII配置），strings工具提取不出任何有意义的字符串，无法判断内容，但可以确认它不是一个明文配置文件，不包含可直接读出的限充数值。
+
+#### 7.B.8 任务B总结
+
+| 文件 | 有无软性充电限制证据 | 具体发现 |
+|---|---|---|
+| `vendor.xiaomi.hardware.micharge-service` | **疑似有，但无具体数值** | 只有转发用sysfs路径名（`charge_control_limit`/`wlscharge_control_limit`/`night_charging`/`quick_charge_type`），无阈值常量 |
+| `android.hardware.health-service.qti` | **没有**（"health"是HAL自身名字，误报） | 只读上报`current_max`/`voltage_max`，无写入限制逻辑 |
+| `android.hardware.usb-service.qti` | **没有** | hits.txt为空，无关键词命中 |
+| `android.hardware.usb.gadget-service.qti` | **有USB-PD标准限电协议，非JEITA/电池健康** | `limitPowerTransfer`+`restrict_cur`/`restrict_chg`，对端协商用，非温度分区限流 |
+| `qti_battery_charger_main.ko` | **明确有，机制已确认，具体mA/mV/80%数值未读到** | FCC分级限流表`thermal_fcc_step/ua`、58.0°C强制切换充电状态、`charge_control_limit`真正的写入方 |
+| `charger-ulog-glink.ko` | **没有** | 纯日志基础设施模块 |
+| `charger_diag.cfg` | **无法判断**（非文本二进制，224字节无可读字符串） | strings为空 |
+
+**回答owner的问题**：这7个此前完全没查过的二进制里，**确实存在"软性充电功率/速度限制"的证据，集中在`qti_battery_charger_main.ko`这一个内核模块**——按thermal分级的FCC（快充电流）限流表，以及58.0°C电池温度触发的强制充电状态切换。`charge_control_limit`这个sysfs节点（6.3.2节遗留问题）的真正写入方现已确认就是这个模块。但本次**没有找到"电池健康80%上限"这个具体数值或字面量**——如果这个产品确实有80%健康充电保护，它要么是(a) 由上层（micharge-service或framework）调用`battery_chg_set_cur_charge_cntl_limit`时传入80这个参数（调用方未定位），要么(b) 走的是`qcom,thermal-mitigation`设备树属性表（本次未从dtb里单独抠出具体数值），不是.ko文件自身字符串里写死的常量。其余5个文件（health/usb/usb.gadget/charger-ulog/charger_diag.cfg）**已查，均未发现独立于温度安全线之外的软性充电限制证据**，其中usb.gadget命中的是标准PD协议限电、health命中的是只读上报、其余3个要么证据为空要么内容不可读。

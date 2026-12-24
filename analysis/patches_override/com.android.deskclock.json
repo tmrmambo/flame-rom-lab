@@ -1,0 +1,19 @@
+{
+  "package": "com.android.deskclock",
+  "note": "MIXED build (owner 2026-12-23 reclassification rule): component-override (android:enabled=false) on 5 confirmed-safe cloud/telemetry/content-feed components, PLUS one dex patch on the real network-fetch method inside RecommendIntentService's call target. RecommendIntentService itself is started unconditionally, with NO try/catch, directly from AlarmReceiver.handleIntent() on the live alarm-firing path (ALARM_ARRIVING_TRANSPARENT_ACTION / ALARM_DATA_PREPARE_ACTION) -- PackageManager-disabling that component would throw on startForegroundService() to a disabled target and crash the deskclock process exactly when an alarm goes off, so it MUST stay enabled; instead the actual network call it makes (ListenNewsUtil.getListenNewsFromUrl, the only HTTP work RecommendIntentService.onHandleIntent performs) is neutralized at the dex level. Full investigation: analysis/reports/override_investigation/deskclock.md.",
+  "disable_components": [
+    "com.android.deskclock.addition.backup.ClockBackupService",
+    "com.android.deskclock.addition.monitor.MonitorJobScheduler",
+    "com.android.deskclock.JobSchedulerService",
+    "com.android.deskclock.addition.resource.ResourceLoadService",
+    "com.miui.bugreport.logprovider.DumpLogProvider"
+  ],
+  "patches": [
+    {"class": "com.android.deskclock.alarm.lifepost.okhttp.ListenNewsUtil", "method": "getListenNewsFromUrl", "desc": "(Landroid/content/Context;)V", "body": "return-void", "why": "The only network call reachable from RecommendIntentService.onHandleIntent (started unconditionally, no try/catch, from AlarmReceiver's live alarm-firing branches -- component itself cannot be disabled without crashing on a real alarm). getListenNewsFromUrl builds the alarm.comm.miui.com/v1/feed/items FM-news request and registers the OkHttp callback that writes PrefUtil.setNewsUpdateTime/saves news/images and fires OneTrackStatHelper.trackBoolEvent on completion; stubbing the method to return-void means no request is ever built, no callback is ever registered, and RecommendIntentService.onHandleIntent simply logs 'update fm news', sleeps 200ms (unchanged) and returns -- same safe no-op pattern as htmlviewer's Connection.request / com.miui.daemon's Network.getRequestQueue."}
+  ],
+  "verify": [
+    "manifest diff is exactly the 5 intended android:enabled=\"false\" additions",
+    "dex diff: only ListenNewsUtil changed, body is return-void with no OkhttpUtil.okHttpGet / Base64.decode(Net.Api.NEWS) call reachable",
+    "AlarmReceiver/AlarmInitReceiver/AlarmBootInitReceiver/AlarmService/TimerService/StopWatchService/KeepLiveService/AlarmProvider and all world-clock/alarm UI activities byte-identical to original"
+  ]
+}

@@ -152,7 +152,11 @@ def verify_build(apk_in, apk_out, spec, pkg, disabled, work):
     if not os.path.exists(os.path.join(cache, "apktool.yml")):
         pa.decode(apk_in, cache)
     outdec = os.path.join(work, "verify_out_dex"); pa.decode(apk_out, outdec)
-    patched_classes = {p["class"] for p in spec.get("patches", [])}
+    # smali class keys (from pa._cls_line) are in the "Lcom/pkg/Cls;" descriptor form, but spec["patches"][i]["class"]
+    # is written dotted ("com.pkg.Cls") -- normalize both the same way so the containment check below actually matches
+    # (found 2026-12-25 on the deskclock mixed build: the dotted/slashed mismatch made every legitimately-patched class
+    # look like an "unexpected" change).
+    patched_classes = {"L" + p["class"].replace(".", "/") + ";" for p in spec.get("patches", [])}
     smali_dirs = sorted(d for d in os.listdir(cache) if d.startswith("smali"))
     filesA = {}
     for d in smali_dirs:

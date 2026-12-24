@@ -199,6 +199,26 @@ def verify_build(apk_in, apk_out, spec, pkg, disabled, work):
           "no unexpected dex change, resource table semantically identical.")
 
 
+import shutil as _shutil
+
+
+def strip_invalid_resource_configs(dec):
+    """Some MIUI APKs ship res/values-mccNNNN-mnc9999-<locale>/ overlay folders for an internal/placeholder
+    carrier test profile (mnc9999 is a reserved, never-real-carrier value, paired with various fake MCCs) --
+    a real device's own build tooling tolerated it, but aapt2's strict qualifier validator rejects the whole
+    resource compile over it. These are locale-string overlays for a fake carrier, irrelevant to any
+    override/patch target; drop them. Returns the list of removed directory names."""
+    res = os.path.join(dec, "res")
+    removed = []
+    if not os.path.isdir(res):
+        return removed
+    for name in os.listdir(res):
+        if re.match(r"^values(-|$)", name) and re.search(r"-mcc\d+-mnc9999", name):
+            _shutil.rmtree(os.path.join(res, name), ignore_errors=True)
+            removed.append(name)
+    return removed
+
+
 def main():
     apk_in, spec_f, apk_out = sys.argv[1:4]
     keep = "--keep-work" in sys.argv
@@ -210,6 +230,10 @@ def main():
     dec = os.path.join(work, "dec")
     print("full decode (resources + manifest + smali) ...", flush=True)
     decode_full(apk_in, dec)
+
+    removed_mcc = strip_invalid_resource_configs(dec)
+    if removed_mcc:
+        print(f"  stripped {len(removed_mcc)} invalid mccNNNN-mnc9999 resource-config dirs (aapt2 rejects these MCC values; irrelevant placeholder-carrier locale strings)")
 
     manifest_path = os.path.join(dec, "AndroidManifest.xml")
     mtext = open(manifest_path, encoding="utf-8").read()

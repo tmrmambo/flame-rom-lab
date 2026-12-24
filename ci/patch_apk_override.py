@@ -220,6 +220,19 @@ def main():
         print(f"  disabled: {cls}  (manifest form: {matched_as})")
     open(manifest_path, "w", encoding="utf-8", newline="\n").write(mtext)
 
+    # optional: neutralize res/xml/* files that only ever get read by a component we just disabled above
+    # (e.g. a <meta-data android:resource="@xml/foo"/> pointing at a push-channel descriptor that uses
+    # aapt's app-private "apk/prv/res/<pkg>" attribute namespace -- apktool round-trips these fine for
+    # DECODE but aapt2 can fail to re-link them from the symbolic textual form on REBUILD since they have
+    # no public name entry. Since the only reader is the disabled component, the content is dead weight;
+    # replace it with a trivial valid XML instead of fighting the round-trip).
+    for rel in spec.get("neutralize_xml_resources", []):
+        fp = os.path.join(dec, rel)
+        if not os.path.isfile(fp):
+            raise SystemExit(f"neutralize_xml_resources: file not found: {rel}")
+        open(fp, "w", encoding="utf-8", newline="\n").write('<?xml version="1.0" encoding="utf-8"?>\n<resources/>\n')
+        print(f"  neutralized resource xml: {rel}")
+
     # optional dex patches, same schema/engine as patch_apk.py, for MIXED packages
     applied = []
     patches = spec.get("patches", [])

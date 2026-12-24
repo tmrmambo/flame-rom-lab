@@ -1,12 +1,15 @@
 {
   "package": "com.miui.notes",
-  "note": "Mechanism (A), owner decision 2026-12-24. 2026-12-23 investigation found 5 override-safe components, confirmed via labq.py who that nothing else depends on any of them: NotesSyncService (micloud notes/todo sync engine), NoteSettingsBackupService (app-settings cloud backup/restore), com.miui.todo.cloudservice.PushReceiver (triggers cloud sync on a micloud push payload), CTAProvider (exposes cloud-service consent state to micloud agents, no local function), DumpLogProvider (bugreport dump, same pattern as contacts/deskclock/trustservice). Core local note-taking function (create/edit/delete, local search, widgets, floating note) untouched.",
+  "note": "Mechanism (A), owner decision 2026-12-24. 2026-12-23 investigation found 5 override-safe components, confirmed via labq.py who that nothing else depends on any of them: NotesSyncService (micloud notes/todo sync engine), NoteSettingsBackupService (app-settings cloud backup/restore), com.miui.todo.cloudservice.PushReceiver (triggers cloud sync on a micloud push payload), CTAProvider (exposes cloud-service consent state to micloud agents, no local function), DumpLogProvider (bugreport dump, same pattern as contacts/deskclock/trustservice). Core local note-taking function (create/edit/delete, local search, widgets, floating note) untouched. res/xml/micloud_push.xml is PushReceiver's own <meta-data> resource (a push-channel descriptor using aapt's app-private attribute namespace, which apktool decodes fine but aapt2 cannot re-link symbolically on rebuild, a known apktool/aapt2 private-resource round-trip gap) -- since the only reader (PushReceiver) is disabled above, neutralized to an empty <resources/> instead of fighting the round-trip; verified via 2nd apks CI pull + a resources.arsc package-id binary patch on framework-ext-res.apk (package self-declared id 17, Notes' manifest expects it at id 18 -- genuine OEM build inconsistency, not an environment issue) that this really is the only other blocker.",
   "disable_components": [
     "com.miui.notes.cloudservice.NotesSyncService",
     "com.miui.notes.backup.NoteSettingsBackupService",
     "com.miui.todo.cloudservice.PushReceiver",
     "com.miui.notes.cta.CTAProvider",
     "com.miui.bugreport.logprovider.DumpLogProvider"
+  ],
+  "neutralize_xml_resources": [
+    "res/xml/micloud_push.xml"
   ],
   "patches": []
 }

@@ -566,6 +566,42 @@ Hex-Rays反编译`virtual_read_temp`(0xadb8，`virtual_read_temp_0`@0xba60同构
 
 ---
 
+#### 7.A.7 快充专项复查：删除 mi_thermald 是否会导致快充速度被动回落（2026-12-25 追加，社区反馈触发的复核，IDA Hex-Rays 对 `bin_mi_thermald` 的 `screen_monitor`/`screen_monitor_0`/`usb_monitor`/`charger_temp_thread` 全文反编译 + `qti_battery_charger_main.ko` 新增函数级反编译，未执行任何改动）
+
+**触发原因**：owner 看到其他小米/MIUI机型的社区反馈，提到删除/禁用 `mi_thermald` 后快充变慢。7.A.6节的"安全可删除"结论**没有专门检查过快充**，本节专门补这个缺口，结论是否定还是肯定不能靠7.A.6的结论自动套用，必须单独过一遍证据链。
+
+**方法**：先把7.A.6节未展开反编译的4个"电池/充电相关监控"函数（`screen_monitor`/`screen_monitor_0`/`usb_monitor`/`charger_temp_thread`，此前只有一句话总结）逐个全文反编译，确认各自实际写入的sysfs路径和取值含义；再用这几个函数实际写入的设备名/路径，去 `qti_battery_charger_main.ko`（`dl/trippoint_art3/trippoint_charginghal_out/charginghal/qti_battery_charger_main.ko`，这次是完整文件，不是7.B.5当时`.MISSING.txt`占位）里反向核对是否有对应的读取/依赖逻辑；同时核对 `vendor.xiaomi.hardware.micharge-service`（小米快充协议/PD/QC握手HAL）的全部sysfs路径字符串有无交集。
+
+**1. 四个函数的完整反编译结果（此前只有一句话总结，现在是全函数体级别的结论）**
+
+- `charger_temp_thread`(0x6934)：**只读，不写**。inotify监听`/sys/class/thermal/thermal_message/charger_temp`的写入事件，触发后`normal_read()`读回该节点的值（0-8的小整数），乘1000后存入`dword_169A4`/`dword_169A8`（VIRTUAL-SENSOR合成算法的一路原始输入，7.A.6/6.2节已确认VIRTUAL-SENSOR是"舒适度"合成温度，不是任何PA/RF/充电专属传感器），变化时调用`update_sic_algo_info()`刷新"sic"算法状态。**这个函数本身对任何sysfs节点都没有写入动作**，是VIRTUAL-SENSOR的输入消费者，不是充电侧的输出产生者。
+- `usb_monitor`(0xd890)：**只读，不写**。inotify监听`/sys/class/thermal/thermal_message/usb_online`，读回0/1存入全局变量`dword_17AA0`（"usb是否插入"状态标志，供其他zone判断上下文用）。**函数体内没有任何`write()`/`open(..., O_RDWR)`调用**，纯状态缓存。
+- `screen_monitor`(0xd610) / `screen_monitor_0`(0x132c8)：都监听`/sys/class/thermal/thermal_message/screen_state`。`screen_monitor_0`只更新一个全局变量`qword_17BB8`（180秒轮询，纯缓存，无写入）。`screen_monitor`则在每次screen_state变化时额外调用一次`tdi_head`链表里名字匹配参数（传入字符串）的设备的`+9`偏移回调——这正是`generic_set_level`，设备名是`"battery"`（`devices_init`里`cooling_name:battery`的那个设备实例）。`generic_set_level`对`"battery"`/`"wireless_charge"`这两个设备名有特判：若待写值≥100，**按`screen_state`做`/100`或`%100`的进制切分**（亮屏取十位、灭屏取个位，本质是用同一个两位数字段同时编码"亮屏档"和"灭屏档"两个值），再把结果`snprintf`成ASCII字符串写入该设备已打开的`fd`。
+- 这个`"battery"`设备的`fd`从何而来：`scan_cooling_device`(0xdb34，本次同样全文反编译复核)——遍历`/sys/class/thermal/cooling_device*/type`，`strcmp`精确匹配字符串`"battery"`（不是前缀/子串匹配），匹配上的那个`cooling_deviceN`的`cur_state`路径就是`generic_set_level`实际`write()`的目标。**结论：`screen_monitor`在屏幕亮灭切换时，会把`[MONITOR-BAT]`zone（`thermal-normal.conf`等17份conf里`device battery`段，`sensor VIRTUAL-SENSOR`，`trig 33000~45000`，`target 402~1515`）算出的目标值，连同亮灭屏分档，写进一个名为`"battery"`的内核thermal cooling device的`cur_state`节点。**
+
+**2. 反向核对 `qti_battery_charger_main.ko`：这个`"battery"` cooling device 正是7.B.5节当时没找到绑定方的那个FCC分级限流cooling device**
+
+- `battery_chg_probe`函数内：`devm_thermal_of_cooling_device_register(dev, np, **(battery power_supply实例)->desc->name, bcdev, &battery_tcd_ops)`——注册名参数取自`batt_psy_desc`（标准Android电池`power_supply`描述符）的`name`字段，对应`/sys/class/power_supply/battery/`，即注册出来的cooling device的`type`就是字面量`"battery"`——**和`mi_thermald`的`scan_cooling_device("battery", ...)`精确匹配，是同一个节点，不是同名巧合**。
+- `battery_tcd_ops`三个回调：`get_max_state`→读`+628`偏移（`num_thermal_levels`，由DT `qcom,thermal-mitigation`15档FCC表`devm_kmalloc`时填入，7.B.5节已确认的3400→385mA那张表）；`get_cur_state`→读`+624`偏移（`curr_thermal_level`）；`set_cur_state`→调用`battery_psy_set_charge_current`，**完整反编译后确认**：按请求的level取`thermal_fcc_ua[level]`（或`thermal_fcc_step`回退档），组装一条`battery_chg_write()` IPC消息（opcode`0x10000800A`，走`pmic_glink`发给ADSP侧的充电固件），把ADSP实际允许的快充电流上限设为该档位对应的mA值。**这正是7.B.5节记录的"15级的切换由某个thermal zone的cooling-map驱动，但当时dts素材里该overlay fragment的target未解析，未能定位具体是哪个zone"那句话里缺失的那一环——现在核实：它根本不是由内核thermal governor通过DT cooling-map自动驱动的，全仓库`dtbo.img.fdt0~3.dts`的`cooling-maps`段逐一核对（GPU/基带/CPU各核心的cooling-map均已在7.A.6/BCL章节列出），没有一条引用这个`"battery"` cooling device；它是一个"哑"cooling device，设计上就是等用户态写`cur_state`。而全仓库范围内（`mi_thermald`103个函数 + `micharge-service`全部字符串 + 其余charginghal二进制）唯一一处对它执行`write()`的代码路径，就是`mi_thermald`的`screen_monitor`+`[MONITOR-BAT]`zone这条链。**
+
+**3. 关键的方向性结论：这确实是一条"mi_thermald → 快充电流上限"的真实生效链路，但删除mi_thermald后的净效应和社区反馈的方向相反**
+
+- `battery_chg_probe`里给`bcdev`结构体分配内存用的GFP标志是`0xDC0`（=`GFP_KERNEL`(`0xCC0`) | `__GFP_ZERO`(`0x100`)，即`devm_kzalloc`语义，反编译显示为`devm_kmalloc`但标志位证实是**清零分配**），`+624`偏移的`curr_thermal_level`字段在probe阶段**没有被任何代码显式赋值**，维持清零后的初始值`0`。`qcom,thermal-mitigation`表经`battery_chg_parse_dt`的"必须严格递减"校验（7.B.5节已记录的"Thermal levels should be in descending order"），即数组第0项`thermal_fcc_ua[0]`=3400mA（**全表最高档，不是最低档**）。也就是说：`curr_thermal_level`的**上电默认值对应的是最高快充电流档位，不是保守档位**，且这个cooling device在内核态完全被动——**从来没有任何代码会在`mi_thermald`缺席时把它主动推到某个低档位**，全仓库范围内（含`.ko`本身、`micharge-service`、`android.hardware.health-service.qti`、usb/usb.gadget两个HAL）没有找到任何"心跳/看门狗/超时回退"字符串或逻辑（搜索`timeout`/`watchdog`/`stale`/`heartbeat`关键词，`.ko`里唯一命中的是"timed out sending message"这类**pmic_glink IPC往返超时**，和"用户态守护进程是否存活"无关，只在真正发起一次IPC调用后才可能触发，和这条FCC链路的触发条件无关）。
+- **因此：删除`mi_thermald`后，这个`"battery"` cooling device 的`cur_state`永远停在上电清零后的默认值`0`，对应表里最高档3400mA——即这条链路带来的净效应是"再也不会因为VIRTUAL-SENSOR综合温度超过33~45°C触发降档请求"，而不是"退回某个慢速默认值"。这和社区反馈"删除mi_thermald后快充变慢"的现象方向相反。**
+- 需要强调的边界：这只是**众多独立快充电流决定因素之一**，且是"仅在该阈值被触发时才会去调低"的温度保护型限流，不是"决定是否允许快充"的开关或协商闸门。真正决定"这次充电是否协商进入快充模式、协商到多大功率"的逻辑——Xiaomi私有快充握手（`quick_charge_type`/`pd_authentication`/`apdo_max`/`fastchg_mode`，命中于`vendor.xiaomi.hardware.micharge-service.strings.txt:142,189,206,230,181`）、58.0°C强制切换充电状态（7.B.5节已记录）、以及`charge_control_limit`/`wlscharge_control_limit`其余sysfs路径——**全部走的是`/sys/class/power_supply/*`和`/sys/class/qcom-battery/*`命名空间，和`mi_thermald`唯一接触的`/sys/class/thermal/thermal_message/*`+这一个`cooling_device`节点完全没有交集**，逐条核对`micharge-service`全部360行字符串，**零命中**`thermal_message`/`charger_temp`/`screen_state`/`usb_online`等`mi_thermald`写入或读取的任何路径名。
+
+**4. 社区反馈的likely真实原因（仅为未经本仓库证据证实的推测，供owner参考，不作为结论的一部分）**：其他机型/MIUI版本如果（a）把这个`"battery"` cooling device也绑进了内核thermal zone的cooling-map（即该机型DT配置不同，governor会在"没人维护cur_state"时自己按最后已知trip状态处理，行为可能和本机不同）、或（b）其充电HAL/framework层（本仓库未识别到的组件）确实存在"检测到thermal daemon心跳消失→主动保守限流"的上层逻辑、或（c）本身就是另一条完全不同的充电链路（比如`PowerManagerService`/`BatteryService`框架层对thermal服务缺失的误判）——这些在本机固件的现有证据范围内均未找到对应代码，无法证实也无法证伪，仅标注为"已知的不同可能性"。
+
+**结论（本节核心交付物）**：
+
+**(a) CONFIRMED，存在具体的、可验证的快充限流链路**：`mi_thermald`的`screen_monitor`+`[MONITOR-BAT]`zone是本机固件里唯一往`qti_battery_charger_main.ko`注册的`"battery"` thermal cooling device的`cur_state`写入数据的代码路径，而该cooling device直接驱动ADSP侧的FCC（快充电流上限，15档3400→385mA）。这不是推测，是完整走通"写入函数反编译→匹配字符串精确核对→注册方反编译→set_cur_state回调反编译→IPC调用确认"全链路后的结论。
+
+**但方向和社区反馈相反，净效应不是"变慢"而是"这一条温度保护性降档请求永久不再发生"**：由于(i)该cooling device未被任何DT cooling-map绑定、只能被用户态写入，(ii)其清零后的默认`cur_state=0`对应表内**最高**档而非最低档，(iii)全仓库未找到任何心跳/看门狗/超时回退到保守档位的机制，删除`mi_thermald`后的确定性结果是"这个特定FCC保护路径永久停在最高档不再降档"，而不是"充电回落到慢速/保守默认值"。换句话说，**owner看到的社区反馈（删除mi_thermald导致快充变慢）如果属实，大概率不是本机固件这条链路的问题**——真正的握手/协商逻辑（Xiaomi快充协议、PD/QC、58°C强制状态切换）全部独立于`mi_thermald`，sysfs路径零交集，本节未发现任何改变这条结论的证据。
+
+**对删除计划的影响**：不改变7.A.6节"可以删除"的整体结论，但需要在删除计划文档里新增一条**已知的、方向明确的次要影响**：删除`mi_thermald`后会丢失"VIRTUAL-SENSOR综合温度超过33~45°C时主动调低快充电流上限"这一条温度保护（会永久停在最高档3400mA，而不是像`modem_limit`/`wifi_limit`那样"停在某个旧值"）。这是**真实的、此前完全没有被7.A.6节覆盖到的行为变化**，性质上属于"损失一层温度保护边际"而不是"性能/体验倒退"，是否需要在清理前额外处理（例如把这条zone的target固定写一次、或保留一个极简的"仅看护这一个cur_state"的最小替代脚本）需要owner决策，**本节不代为决策，仅交付证据链**。
+
+---
+
 ### 7.B 充电HAL盲区补充调查（解决第6.3节"已排查但未发现≠已证明不存在"的缺口）
 
 本次对第6.3.3节列为"未排查范围"的7个二进制/文件做了完整strings分析+关键词命中回查。逐个结论如下：

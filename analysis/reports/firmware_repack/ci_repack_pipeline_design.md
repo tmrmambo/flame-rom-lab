@@ -165,3 +165,60 @@ Steps implemented in the scaffold:
 - No existing job was changed or removed.
 
 New files: `ci/repack_job.sh`, `analysis/repack_manifest.tsv`, this document.
+
+## 5. Update 2026-12-25: remove-operation support + vendor scope extension for `mi_thermald`
+
+Two mechanical additions to the scaffold above. Still PROPOSED / NOT RUN; nothing in this update changes
+that status.
+
+**5a. Remove/omit operation.** `repack_manifest.tsv` only ever expressed "replace file X with downloaded
+file Y". `analysis/action_list.json` carries 26 entries with `action: "DELETE"` (packages to be removed
+outright, no replacement) — none of these were reachable by the existing pipeline. All 26 happen to fall
+inside the 3 partitions already touched (`product`: 18, `mi_ext`: 7, `system_ext`: 1); **0 DELETE entries
+target a partition outside current scope**, so there is no "outside scope" list to report this round.
+
+Chosen format: a **separate manifest file**, `analysis/repack_remove_manifest.tsv` (2 columns: `partition`,
+`path` — no `source_url`), rather than a 4th column on `repack_manifest.tsv`. Reasoning: every existing
+replace row has a real `source_url`; every remove row never does; a shared column would just be `N/A` on
+one kind of row or the other for good. A separate file keeps the existing 3-column replace-parsing loop in
+`repack_job.sh` step 4 completely untouched and gives removal its own small, auditable loop (new step 4b):
+for each row, fail loudly and stop (`exit 1`) if the target is not found in the extracted tree — this means
+the DELETE list and the real device tree have diverged and needs a human, not a script that shrugs and
+continues — otherwise `rm -f "extract/$part$path"` and log it.
+
+**5b. Vendor scope extension: `mi_thermald` removal only.** `vendor` is added to `TOUCHED_PARTS` in
+`repack_job.sh`, for exactly this one removal (not reopened generally). Confirmed from real evidence, not
+assumed from this doc's own section 1 summary: `analysis/DECISIONS.md`'s "IMAGE FACTS (apks job)" line
+states `product / system_ext / mi_ext / vendor / odm are EROFS (lz4 0padding, 4K blocks)`, sourced from the
+apks job's `file -b` dump of the real pulled images — `repack_job.sh` step 3's existing `file -b ... | grep
+EROFS` guard will also independently re-verify this at run time and stop loudly if it's ever wrong for a
+future pull.
+
+Real on-device facts (from `bundle/avb/vendor_a.txt`'s file list, already pulled):
+- Binary: `/bin/mi_thermald`, ELF, mode 755, uid 0 gid 2000, **93176 bytes**, label
+  `u:object_r:mi_thermald_exec:s0`. Added as a `remove` row in `repack_remove_manifest.tsv`
+  (`vendor	/bin/mi_thermald`).
+- init.rc: `/etc/init/init.mi_thermald.rc` (839 bytes). Its real content (already extracted into
+  `bundle/tree/vendor/etc/init/init.mi_thermald.rc`) has the `service mi_thermald
+  /system/vendor/bin/mi_thermald` stanza (`class main` / `user root` / `group system` / `seclabel
+  u:r:mi_thermald:s0`) as lines 26-30 of a larger file that also has unrelated `on fs` / `on post-fs-data`
+  / `on boot` / `on property:sys.boot_completed=1` / `on charger` triggers (some of which also call `start
+  mi_thermald`/`stop mi_thermald`).
+
+This is a **text edit inside the extracted vendor tree, not a file removal**, so it is implemented as a
+new step 4c in `repack_job.sh`, after EROFS extraction (step 3) and before `mkfs.erofs` rebuild (step 5): a
+small inline Python regex block, commented in the script, that matches only the `service mi_thermald ...`
+line plus its indented sub-lines and prefixes each with `# REMOVED (mi_thermald decommission,
+2026-12-25): `, asserting exactly 1 match (fails loudly otherwise). The other triggers in the file —
+including the ones that still call `start`/`stop mi_thermald` by name — are deliberately left untouched:
+removing those is a separate decision (Android init just logs "could not find service" and continues; not
+unsafe, just noisy) and is not bundled into this change. Verified against the real extracted file: exactly
+1 match, output inspected line-by-line, no other line altered.
+
+`vendor_file_contexts` (already pulled into `apks_out/meta/ctx/` alongside the other 3 partitions' context
+files) is wired into the existing `CTXFILE` map in step 5 so the rebuilt `vendor_a.img` gets the same
+SELinux labeling treatment as `product`/`system_ext`/`mi_ext`.
+
+Files touched this update: `ci/repack_job.sh` (TOUCHED_PARTS, new steps 4b/4c, CTXFILE map), new
+`analysis/repack_remove_manifest.tsv` (27 rows: 26 DELETE-verdict packages + the 1 `mi_thermald` binary),
+this document, `analysis/DECISIONS.md`.

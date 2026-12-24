@@ -3,12 +3,13 @@
 #
 # SCAFFOLD -- design + partial implementation, NOT exercised in CI yet. See
 # analysis/reports/firmware_repack/ci_repack_pipeline_design.md for the full writeup, open items and why
-# this is scoped the way it is (EROFS-only: product/system_ext/mi_ext; system_a/ext4 and every unmodified
-# dynamic partition are left byte-identical).
+# this is scoped the way it is (EROFS-only: product/system_ext/mi_ext, plus vendor added 2026-12-25 for
+# exactly one removal (mi_thermald); system_a/ext4 and every other unmodified dynamic partition are left
+# byte-identical).
 #
 # Needs analysis/repack_manifest.tsv to have real source_url values (currently all TODO) before step 3
 # can do anything -- see design doc section "Open items", item 1. Until then this job will download the
-# firmware, unpack super.img, extract the 3 EROFS trees, report what IS and ISN'T injectable, and stop
+# firmware, unpack super.img, extract the 4 EROFS trees, report what IS and ISN'T injectable, and stop
 # before rebuilding -- it will not silently produce a broken image.
 set -uo pipefail
 URL="${1:?firmware url required}"
@@ -17,7 +18,12 @@ W="$HOME/work"; mkdir -p "$W"; cd "$W"
 OUT="$HERE/repack_out"; mkdir -p "$OUT"
 log() { echo "[$(date +%H:%M:%S)] $*" | tee -a "$OUT/log.txt"; }
 
-TOUCHED_PARTS="product system_ext mi_ext"   # EROFS-only milestone; system/vendor/odm/etc. untouched
+TOUCHED_PARTS="product system_ext mi_ext vendor"   # EROFS-only milestone; system/odm/etc. still untouched.
+# vendor added 2026-12-25 for exactly one removal: the mi_thermald native daemon binary + its init.rc
+# service stanza (analysis/reports/perf_cleanup/mi_thermald_full_function_inventory.md,
+# PERF_BASELINE_DRAFT.md section 7.A.6). Confirmed EROFS from real extracted evidence, not assumed from
+# the design doc summary (analysis/DECISIONS.md: "product / system_ext / mi_ext / vendor / odm are EROFS
+# (lz4 0padding, 4K blocks)", sourced from the apks job's `file -b` image_facts dump).
 
 log "== 1. download + extract super.img"
 aria2c -x16 -s16 -k8M --file-allocation=none --summary-interval=0 --console-log-level=warn -o fw.tgz "$URL" \
@@ -34,7 +40,7 @@ lpdumps super.raw > "$OUT/lpdump_original.txt" 2>&1
 mkdir -p parts; lpunpack super.raw parts > "$OUT/lpunpack.txt" 2>&1
 log "lpunpack exit=$?"
 
-log "== 3. extract the 3 touched EROFS partitions to trees (no mount needed)"
+log "== 3. extract the touched EROFS partitions to trees (no mount needed)"
 mkdir -p extract
 for p in $TOUCHED_PARTS; do
   img="parts/${p}_a.img"
@@ -75,13 +81,74 @@ if [ "$injected" -eq 0 ]; then
   exit 0
 fi
 
+log "== 4b. remove packages per analysis/repack_remove_manifest.tsv (DELETE-verdict entries, action_list.json)"
+# Separate manifest, not a 4th column on repack_manifest.tsv's replace rows: replace rows always have a
+# source_url and remove rows never do, so a shared format would just grow a column that's N/A on every
+# row of one kind or the other. Keeping repack_manifest.tsv's existing 3-column replace-only parsing loop
+# untouched (above) and giving removals their own 2-column file + loop is the smaller, auditable diff.
+# Every row here must exist in the extracted tree -- a listed DELETE target that is NOT found means the
+# DELETE list (built from analysis/action_list.json) and the real device tree have diverged, which needs
+# a human to look at, not a script that silently shrugs and moves on. Fail loudly, do not skip.
+REMOVE_MANIFEST="$HERE/analysis/repack_remove_manifest.tsv"
+removed=0
+while IFS=$'\t' read -r part path; do
+  case "$part" in ''|'#'*|partition) continue ;; esac
+  target="extract/$part$path"
+  if [ ! -f "$target" ]; then
+    log "REMOVE TARGET MISSING in tree: $part$path -- DELETE list vs. real tree have diverged, needs human review"
+    exit 1
+  fi
+  rm -f "$target"
+  log "removed $part$path"
+  removed=$((removed+1))
+done < "$REMOVE_MANIFEST"
+log "removed=$removed"
+
+log "== 4c. vendor/etc/init/init.mi_thermald.rc: drop the mi_thermald service stanza only"
+# Text edit, not a file replace/removal -- the mi_thermald binary (removed in 4b above) must not stay
+# referenced by a service declaration that now points at a deleted file. This touches ONLY the one
+# named file and ONLY the one named "service mi_thermald ..." stanza (that block plus its class/user/
+# group/seclabel lines); every other trigger in the file (on fs / on post-fs-data / on boot / on
+# property:sys.boot_completed=1 / on charger -- all pre-existing, unrelated to this edit except that
+# some of them also call `start`/`stop mi_thermald`) is left byte-for-byte alone, per design doc scope.
+# Those leftover start/stop calls referencing a now-nonexistent service are themselves out of scope for
+# this change (Android init logs "could not find service" and continues -- noisy, not unsafe); revisiting
+# them is a separate decision, not bundled into this mechanical removal.
+RC="extract/vendor/etc/init/init.mi_thermald.rc"
+if [ -f "$RC" ]; then
+  python3 - "$RC" <<'PYEOF'
+import re, sys
+path = sys.argv[1]
+text = open(path, encoding="utf-8").read()
+# Match exactly the "service mi_thermald ..." stanza: the "service mi_thermald" line plus every
+# indented line directly under it (class/user/group/seclabel/etc.), stopping at the next top-level
+# ("on ...", "service ...", or blank-then-dedent) line or end of file.
+pattern = re.compile(r"^service mi_thermald\b.*\n(?:^[ \t]+\S.*\n?)*", re.MULTILINE)
+new_text, n = pattern.subn(
+    lambda m: "".join("# REMOVED (mi_thermald decommission, 2026-12-25): " + l if l.strip() else l
+                       for l in m.group(0).splitlines(keepends=True)),
+    text,
+)
+if n != 1:
+    print(f"EXPECTED exactly 1 'service mi_thermald' stanza, found {n} -- aborting edit", file=sys.stderr)
+    sys.exit(1)
+open(path, "w", encoding="utf-8").write(new_text)
+print("commented out 1 service stanza in", path)
+PYEOF
+  [ $? -eq 0 ] || { log "init.rc service-stanza edit FAILED"; exit 1; }
+  log "edited $RC: service mi_thermald stanza commented out"
+else
+  log "$RC not present in extracted vendor tree -- expected file missing, stopping"
+  exit 1
+fi
+
 log "== 5. rebuild the touched EROFS images (mkfs.erofs)"
 # TODO: flags below are the documented defaults (lz4 compression, SELinux labels from the pulled
 # file_contexts); they are NOT yet verified to reproduce the original "0padding, 4K block" layout
 # byte-for-byte. That only affects image-diff size, not correctness, but should be tightened after a
 # first real run (compare against bundle/meta/stage_log.txt-era image_facts for each partition).
 CTXDIR="$HERE/apks_out/meta/ctx"
-declare -A CTXFILE=( [product]="product_file_contexts" [system_ext]="system_ext_file_contexts" [mi_ext]="" )
+declare -A CTXFILE=( [product]="product_file_contexts" [system_ext]="system_ext_file_contexts" [mi_ext]="" [vendor]="vendor_file_contexts" )
 for p in $TOUCHED_PARTS; do
   [ -d "extract/$p" ] || continue
   ctx_args=()
@@ -93,7 +160,7 @@ for p in $TOUCHED_PARTS; do
   mv "parts/${p}_a.img.new" "parts/${p}_a.img"
 done
 
-log "== 6. lpmake: re-pack super.raw with the 3 rebuilt images, everything else unchanged"
+log "== 6. lpmake: re-pack super.raw with the rebuilt images, everything else unchanged"
 # TODO: this is a template, not a verified command. Group/partition layout (names, qti_dynamic_partitions_a
 # max size 7715422208 bytes, metadata-size 65536, metadata-slots 3) is read back from lpdump_original.txt
 # (see bundle/meta/lpdump.txt in the already-pulled bundle for the authoritative values at analysis time).

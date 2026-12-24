@@ -1,0 +1,45 @@
+# repack remove-manifest: files to DELETE (not replace) from the extracted partition trees before
+# the mkfs.erofs rebuild in ci/repack_job.sh.
+#
+# Source: analysis/action_list.json, every entry with action == "DELETE" (26 total as of 2026-12-25),
+# restricted to the 3 partitions repack_job.sh currently touches (product/system_ext/mi_ext) -- all 26
+# happen to fall inside that scope already (0 DELETE entries target system/vendor/odm/other partitions
+# not already touched). See analysis/DECISIONS.md 2026-12-25 "remove-manifest + mi_thermald vendor scope"
+# entry for the full accounting.
+#
+# Row 27 (vendor /bin/mi_thermald) is the one deliberate scope extension covered by the same update:
+# removing the mi_thermald native daemon binary from `vendor`, which repack_job.sh now also touches.
+# Its init.rc service stanza (vendor/etc/init/init.mi_thermald.rc) is edited separately in repack_job.sh
+# (text edit, not a file deletion) -- it is NOT listed here.
+#
+# Format: partition<TAB>path-inside-partition  (no source_url column -- nothing is fetched, the target
+# is simply removed from the extracted tree)
+#
+# partition	path
+product	/app/Updater/Updater.apk
+product	/pangu/system/app/facebook-appmanager/facebook-appmanager.apk
+product	/pangu/system/priv-app/facebook-services/facebook-services.apk
+product	/pangu/system/priv-app/facebook-installer/facebook-installer.apk
+product	/app/MIUIFileExplorerGlobal/MIUIFileExplorerGlobal.apk
+product	/priv-app/MiLauncherGlobal/MiLauncherGlobal.apk
+product	/app/MiBugReportOS3Global/MiBugReportOS3Global.apk
+product	/priv-app/MIUICloudBackupGlobal/MIUICloudBackupGlobal.apk
+product	/app/MIUICloudServiceGlobal/MIUICloudServiceGlobal.apk
+product	/app/GlobalPackageInstaller/GlobalPackageInstaller.apk
+product	/app/MIUIMiCloudSync/MIUIMiCloudSync.apk
+product	/app/MSA-Global/MSA-Global.apk
+product	/app/MIUISecurityAdd/MIUISecurityAdd.apk
+product	/app/ThirdAppAssistantGlobal/ThirdAppAssistantGlobal.apk
+product	/app/MIUIXiaomiAccountGlobal/MIUIXiaomiAccountGlobal.apk
+product	/priv-app/MIUIAICR/MIUIAICR.apk
+product	/app/MIUISystemAppUpdater/MIUISystemAppUpdater.apk
+product	/app/XiaomiSimActivateServiceGlobal/XiaomiSimActivateServiceGlobal.apk
+system_ext	/app/MiSightService/MiSightService.apk
+mi_ext	/product/data-app/GlobalWPSLITE/GlobalWPSLITE.apk
+mi_ext	/product/priv-app/MiuiMmsGlobal/MiuiMmsGlobal.apk
+mi_ext	/product/app/IndusAppstore/IndusAppstore.apk
+mi_ext	/product/priv-app/com.trustonic.telecoms.setup/com.trustonic.telecoms.setup.apk
+mi_ext	/product/app/GameCenterGlobal/GameCenterGlobal.apk
+mi_ext	/product/app/PaymentService_Global/PaymentService_Global.apk
+mi_ext	/product/data-app/SmartHome/SmartHome.apk
+vendor	/bin/mi_thermald

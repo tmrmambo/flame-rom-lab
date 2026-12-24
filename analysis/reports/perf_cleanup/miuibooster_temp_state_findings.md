@@ -132,3 +132,52 @@ qcom,thermal-mitigation = <0x33e140 0x30d400 0x2dc6c0 0x2ab980 0x27ac40 0x249f00
 | MiuiBooster.jar 角色 | 纯 Java Binder 客户端/boost 请求 API 外壳，真实决策逻辑都在原生 miuibooster 里 | 高 |
 | 充电模块 FCC 分级表数值 | 15级：3400/3200/3000/2800/2600/2400/2200/2000/1800/1400/1200/1000/800/450/385 mA（来自dtbo设备树，4个overlay一致） | 高 |
 | 充电模块 58°C 强制切换的具体动作 | 阈值确认；具体动作（停充/涓流/其他）因 .ko 重定位未解析，本次仍未定位 | 中（阈值高，动作低） |
+
+---
+
+## 5. TTJ=95°C 软限读的是哪个温度源？—— 已反编译确认：**不是 VIRTUAL-SENSOR，是内核独立节点 `/sys/kernel/thermal/ttj`**（2026-12-24 追加）
+
+对应 owner 待决策事项：是否可以把 `thermal-*.conf` 的降频触发点统一改到 "95000"（VIRTUAL-SENSOR 刻度）去对齐 TTJ 保护点。
+
+**结论（置信度：高，Hex-Rays 反编译 + 完整调用链证据）**：`mi_thermald` 里和 `TTJ`/`set_ttj_config`/`/sys/kernel/thermal/ttj` 字符串相关的全部 5 处 xref，统统落在同一个函数 **`cpu_atc_enable_thread`（0x6bb0–0x6dd0）**里，且该函数**只写不读**——它不对任何温度做比较，只是把固定的配置字符串 `"TTJ 95000 95000 95000"`（或带 ATC 修正的 `"TTJ %s 95000 95000"`）**写入**内核节点 `/sys/kernel/thermal/ttj`，相当于把 95°C 这个阈值"下发"给内核自己的 TTJ 保护逻辑，真正的温度比较发生在内核态，不在 `mi_thermald` 用户态。
+
+### 5.1 证据链
+
+1. **字符串定位**：`TTJ %s 95000 95000`(0x1dd4)、`TTJ 95000 95000 95000`(0x2421)、`set_ttj_config`(0x26ec)、`/sys/kernel/thermal/ttj`(0x2f56)、`%s: ttj_config '%s'`(0x3770) 五个字符串的全部 xref（共10处 OFFSET 引用）都来自同一个函数 `cpu_atc_enable_thread`。
+2. **`cpu_atc_enable_thread`（0x6bb0）反编译后的完整行为**：
+   - `inotify_add_watch` 监听 `/sys/class/thermal/thermal_message/atc_enable` 节点的写入事件（ATC = Ambient Temperature Compensation，环境温度补偿，是和 VIRTUAL-SENSOR 完全不同的另一套机制）；
+   - 节点被写入后，先 `access("/sys/kernel/thermal/ttj", F_OK)` 确认内核节点存在；
+   - `__open_2("/sys/kernel/thermal/ttj", O_WRONLY)` 以**只写**方式打开；
+   - 根据 `atc_enable` 标志拼出固定字符串 `"TTJ 95000 95000 95000"`（或插入一个来自 `qword_17A30` 的 `%s` 修正值），**`write()`写入**该内核节点；
+   - 全程**没有任何 `read()`/比较逻辑**，没有调用任何读 VIRTUAL-SENSOR 的函数（如 `virtual_read_temp`/`find_virtual_sensor`），也没有调用 `select_device_target`/`get_tdi_info`（这两个是 1.2 节证实的、驱动 `thermal-*.conf` 各 zone 读 VIRTUAL-SENSOR 并触发降频的函数）。
+3. **`qword_17A30` 的 `%s` 修正值来源**（在 `main`，0x56ac–0x6518）：`main` 启动时 `access("/sys/kernel/thermal/atc", F_OK)` 检查、`open()`、`read()` 另一个**完全独立**的内核节点 `/sys/kernel/thermal/atc`，`strtok(.., ",")` 取逗号分隔的第一个 token 存进 `qword_17A30`，日志 tag 是 `get_atc_temp_cpu`。这个值同样来自内核侧暴露的节点，**不是** `virtual_read_temp` 算出来的 VIRTUAL-SENSOR 合成值。
+4. **对照：VIRTUAL-SENSOR 的计算在完全不同的函数里**——`virtual_read_temp`（0xadb8–0xafd0）：遍历 vsn（virtual sensor node）结构体里挂的多个原始传感器（对应 conf 里 `weight`/`coefficient_a` 字段），逐个加权求和、除以 `weight_sum`、再加上固定补偿量（conf 里 `compensation` 字段，即订正记录里的 +7.884°C），结果只写回 vsn 结构体自身字段（偏移 `+76`），这个值由 `get_tdi_info`/`select_device_target` 这条链路供给 `thermal-*.conf` 各 zone（SS-CPU0/SS-CPU6/MONITOR-GPU 等）使用。`cpu_atc_enable_thread` 和 `virtual_read_temp` 之间**没有任何调用关系**（反编译结果里互不出现），是两条完全独立的代码路径、读写两个完全独立的内核节点家族（`/sys/kernel/thermal/{ttj,atc}` vs 各 zone 自己的原始 sensor 节点 + conf 里的 VIRTUAL-SENSOR 算法）。
+
+### 5.2 最终回答 owner 的问题
+
+**TTJ=95°C 软限不读 VIRTUAL-SENSOR，是一个独立、更直接的内核态判据**：`mi_thermald` 这边做的事情只是"把 95000/95000(/95000) 这三个数字告诉内核的 `/sys/kernel/thermal/ttj` 节点"，真正拿温度去和 95°C 比较的逻辑在内核 thermal driver 里（大概率直接读芯片自身的结温传感器寄存器，和 7.A.2 节查到的 DTS `tj_cfg`/`junction-config`（GPU/NPU，95°C passive）属于同一条硬件相关链路，而不是 1.2/2.1 节里 `thermal-*.conf` 各 zone 经由 VIRTUAL-SENSOR（4路原始传感器加权+7.884°C补偿）算出来的那个合成值）。
+
+**对 owner 待决策事项的直接影响**：**把 `thermal-*.conf` 里 SS-CPU0/SS-CPU6/MONITOR-GPU 等 zone 的降频触发点手工改成 "95000"，这个数值是在 VIRTUAL-SENSOR 刻度上的 95000（=95°C 合成值，包含 +7.884°C 补偿和4路传感器加权），和 TTJ 自己写给内核的 95000（内核态直接判据，不含该补偿/加权）不是同一把尺子**。两者数值恰好都是95000，容易造成"已经对齐 TTJsafety point"的错觉，但 VIRTUAL-SENSOR 的合成值由于叠加了 +7.884°C 的固定补偿，同一时刻的"VIRTUAL-SENSOR=95000"所对应的真实结温，很可能已经**低于**TTJ 用内核直接判据判定的95°C（即 conf 侧提前触发，更保守），也可能因为4路传感器里battery权重占33.3%、低负载下电池温度低于芯片结温，导致两者关系并不固定、不能简单做减法对齐。**结论：95000 这个数字在两条链路里不可互换，conf 侧想要"贴着TTJ的95°C硬件判据走"，没有一个简单的数值换算，需要实测 VIRTUAL-SENSOR 读数与 `/sys/kernel/thermal/ttj`/`atc` 节点真实读数的同时对照（真机验证，本次未做），而不能只是把 conf 里的数字设成 "95000" 就假定等价。**
+
+---
+
+## 6. BCL 被删除后，是否还有独立于软件之外的硬件欠压/过流保护？—— PMIC 层面**未在本仓库证据中找到独立 UVLO/OCP 的 DT 绑定；一般工程常识层面，这类场景极可能存在但本次未能firmware级确认**（2026-12-24 追加）
+
+对应 owner 待决策事项：删除 `MONITOR-BCL`（软件热插拔 CPU2/3/6）之前，需要知道电池老化后如果还继续拉满电流，是否会有电路本身的保护兜底（哪怕是突然关机），还是完全没有保护。
+
+### 6.1 已确认的硬件事实：BCL 本身确实是 PMIC 内的一个硬件比较器电路/中断源，但它触发的"响应动作"是软件/内核态的，不是自主关机电路
+
+- `trippoint_charginghal_out/dtb/dtbo.img.fdt0.dts:1179-1186`：`pm7250b@2` 节点下的 `bcl@1d00` 子节点，`compatible = "qcom,bcl-v5"`，`interrupts = <0x08 0x1d 0x00 0x01  0x08 0x1d 0x01 0x01  0x08 0x1d 0x02 0x01>`，`interrupt-names = "bcl-lvl0", "bcl-lvl1", "bcl-lvl2"`——这是 PMIC 内一个独立的**硬件**电流/电压比较器 IP 块（"BCL v5"是高通标准 PMIC IP，监测电池电压跌落/电流过冲，越过阈值用硬件中断通知 SoC），阈值寄存器配置不在本次可读的 DT 属性里（高通 BCL IP 的具体 mV/mA 跳变点通常是 PMIC 内部寄存器配置，不在这份 dtbo 的文本属性中）。
+- **关键发现：这个硬件 BCL 中断的响应路径，在内核设备树里还挂了一条完全独立于 `mi_thermald`/`thermal-*.conf` 的 cooling-map**（`dtbo.img.fdt0.dts:2648-2659`）：`pm7250b-bcl-lvl0/1/2` 这三个 trip 直接通过 Linux thermal framework 的 `cooling-maps` 绑到 `msm_gpu`（GPU 降频）、`modem_lte_dsc`/`modem_nr_dsc`（基带降速）、`cpu4_pause`/`cpu5_pause`/`cpu6_pause`/`cpu7_pause`（CPU 核心 pause）等 cooling device 上，**这条链路由内核 thermal framework 自己驱动，不依赖 `mi_thermald` 进程存活、不依赖 `thermal-*.conf` 里的 `MONITOR-BCL` 段**（后者走的是 `sensor BAT_SOC` 这个 soc 衍生指标，和这里直接用 BCL 硬件比较器中断是两条不同的信号源，7.A.3节已记录 `pm7250b-bcl-lvl0~2` trip 本身的\"温度\"字段是异常小的数值，当时已标注疑为非标准单位的电流/电压告警，现在可以确认：这些 trip 就是 BCL 硬件中断的内核封装，不是真实温度)。
+- **这意味着**：即便把 `thermal-*.conf` 的 `MONITOR-BCL`(软件, sensor BAT_SOC, hotplug cpu2/3/6) 整段删除，PMIC 的 BCL 硬件比较器中断 → 内核 cooling-map → GPU/基带/CPU4-7 降速/pause 这条独立链路（如果内核侧的这几个 fragment 在真机上确实被加载生效）**依然会继续工作**，不会因为删了 `mi_thermald` 的 conf 段而消失。但这仍然是"中断驱动的软件/固件响应"（内核收到中断后主动调用 cooling device 的 `.set_cur_state`），**不是不依赖任何软件判断的纯模拟电路关断**。
+
+### 6.2 UVLO / OCP（真正意义上、不依赖任何中断服务程序的硬件自主保护电路）—— 本仓库未找到可确认的 DT/字符串证据，该项**本次调查结果为"不确定/inconclusive"**
+
+- 全仓库范围（`trippoint_charginghal_out/`、`bundle/tree/`、全部 `.dts`、`qti_battery_charger_main.ko` 的 strings、`charginghal/` 目录全部文件）搜索 `UVLO`/`uvlo`/`OCP`/`over-current`/`overcurrent`/`under-voltage`/`undervoltage`/`brownout`/`short-circuit` 等关键词，**零命中**（除 `qti_battery_charger_main.ko` 里一个 `POWER_SUPPLY_HEALTH_OVERCURRENT` 枚举值字符串——这是 Android `BatteryManager` health 状态上报用的软件枚举，不是硬件 OCP 电路的证据）。
+- 这个"零命中"本身**不能当作"不存在 UVLO/OCP"的证据**：Qualcomm PMIC（PM6450/PM7250B/PM8010 这一类集成多路 buck/LDO 的混合信号 PMIC）的 UVLO/OCP 门限通常是**芯片流片时在模拟电路里写死，或者通过 PMIC 内部 OTP/trim 寄存器出厂配置**，这类参数按惯例**不会出现在 Linux 内核 device tree 的文本属性里**（DT 里能看到的 PMIC 相关 binding，如本次查到的 `qcom,bcl-v5`、`qcom,temp-alarm`，都是需要操作系统参与响应的、带中断上报的子系统；UVLO/OCP 这种"电路自己瞬间断电"的保护，根本不需要通知 AP/Linux，所以也没有理由出现在 DT 里）。换句话说，**DT 里找不到 UVLO/OCP 字段，符合"UVLO/OCP 是纯模拟电路、本来就不会在 DT 里暴露"的预期，既不能证实也不能证伪它的存在**。
+
+### 6.3 一般工程常识层面的评估（**明确标注：以下是基于通用 PMIC/电源设计知识的判断，不是本仓库固件证据，不能当作已确认结论写入正式决策依据，仅供 owner 参考**）
+
+- 以 Qualcomm PM6450/PM7250B/PM8010 这一类面向移动 SoC 的多路开关电源 PMIC 而言，按照行业惯例（这类芯片要给 AP/Modem 供电，AP 本身还没启动或已经crash时 PMIC 也必须能自保），**每一路 buck/boost 转换器通常都会在模拟前端集成独立于处理器软件的 UVLO（输入欠压闭锁）和 OCP（输出过流保护）**，这是开关电源芯片的基础安全设计，几乎不会省略。这类保护一旦触发，典型行为是**该路或全芯片立即关断**（对应 owner 描述的"突然关机"），而不是 BCL 那种"收到中断后，操作系统/内核决定如何降频"的渐进式软件响应。
+- 如果此判断成立，那么：删除 `MONITOR-BCL` 这一条**软件**降频链路后，大概率的最坏情况是——电池老化内阻升高、大电流下电压跌落触发 6.1 节已确认存在的**硬件 BCL 中断 → 内核 cooling-map 降速**这一级先响应；如果电压跌得比 BCL 中断阈值还快、还低，PMIC 自身的 UVLO/OCP（若存在，基于常识判断大概率存在）会在更底层**自主断电**，表现为突然关机，但不会导致电气损伤。**但这是基于同类芯片通用设计常识的推断，本仓库没有能直接点名"这颗 PM7250B/PM6450 确实实现了 UVLO/OCP 且阈值是多少"的固件级证据**（datasheet 不在本仓库范围内，真机测试也未做）。
+- **给 owner 的结论**：(1) 已确认：即使删除 `mi_thermald` 的软件 `MONITOR-BCL` 段，PMIC 硬件 BCL 比较器中断驱动的内核 cooling-map（GPU/基带/CPU4-7 降速）这一级独立保护依然在，不会被这次清理动作移除；(2) 未确认/inconclusive：是否存在更底层、完全不经过中断和操作系统的 UVLO/OCP 自主断电电路——本仓库固件证据不足以证实或证伪，只能给出"同类 PMIC 按行业惯例几乎必然具备"的一般性工程判断，供参考但不应视为与前面二进制级证据同等confidence的结论。建议：若 owner 需要更高确信度，下一步应该是查该 PMIC 具体型号（如 PM7250B）的 Qualcomm 官方 datasheet/硬件设计规范（本仓库未包含），或在真机上做可控的电池老化/大电流模拟测试观察实际断电行为（有风险，需谨慎）。

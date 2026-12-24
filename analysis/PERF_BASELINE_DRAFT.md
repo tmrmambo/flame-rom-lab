@@ -65,6 +65,8 @@ compensation 7884
 - `mi_thermald` 加密配置是 AES-128-CBC，key=IV=字符串 `"thermalopenssl.h"`——这只是弱混淆（已被暴力枚举在 7 秒内破解，`thermal_out/key_search.log` 证明 17/17 文件全部验证通过），不是真正的安全屏障；真正的安全屏障是内核 trip point（1.1节），`thermal-*.conf` 里包含的东西本质上是"软件调度参数"，TEMP_STATE/TTJ 这两项之所以划进(a)类，是因为它们在所有场景里保持不变、且直接对应芯片结温保护语义，不是可随意调的体验参数。
 - 这一层**必须保留**：不删除 `mi_thermald` 进程、不删除/修改任何 `thermal-*.conf`、不碰 thermal HAL、不碰内核 thermal 驱动。
 
+**【2026-12-24 追加，Hex-Rays 反编译结果，详见 `analysis/reports/perf_cleanup/miuibooster_temp_state_findings.md` 第5节】**：TTJ=95°C 软限读的**不是** VIRTUAL-SENSOR 合成值。全部 TTJ 相关字符串的 xref 都落在 `cpu_atc_enable_thread`（0x6bb0），该函数只是把固定字符串 `"TTJ 95000 95000 95000"` **写入**内核节点 `/sys/kernel/thermal/ttj`，真正的温度比较在内核态完成（大概率对应7.A.2节 DTS 查到的 GPU/NPU `tj_cfg`/`junction-config`=95°C passive 这条硬件相关链路），和 `virtual_read_temp`（0xadb8，计算 VIRTUAL-SENSOR 的函数，供 `thermal-*.conf` 各 zone 使用）之间**没有任何调用关系**，是两条独立代码路径、独立的内核节点家族。**结论：把 `thermal-*.conf` 各 zone 的触发点手工设成 "95000" ≠ 对齐 TTJ 的 95°C 硬件判据**——VIRTUAL-SENSOR 的 95000 已经叠加了 +7.884°C 固定补偿和4路传感器加权，和 TTJ 直接写给内核、不含该补偿的 95000 不是同一把尺子，不能简单数值对齐，需真机实测两条链路同一时刻的读数才能换算（本次未做）。
+
 ### 1.3 可以进一步精简吗？
 在严格意义上，`mi_thermald` 和它的 17 份场景 conf 里，除了上面这组共享的 `TEMP_STATE`/`TTJ`，其余字段（`SS-CPU0`/`SS-CPU6` 的 CPU 降频曲线、`MONITOR-GPU`、`MONITOR-BACKLIGHT` 等）**各场景数值差异巨大、显然是体验调校**，详见 2.1 节。owner 问"能不能进一步精简到只剩纯粹硬件安全保护"——**技术上可行的方向是**：只保留 1 份把 CPU/GPU/亮度全部降频曲线都推到跟 `nolimits.conf` 一样高的触发点（51°C 起降，比其余场景的 35°C 起降宽松很多），同时保留 `TEMP_STATE`/`TTJ` 不变，让 mi_thermald 全局只用这一份场景（或者让所有 17 份场景的 `SS-CPU*`/`MONITOR-GPU`/`MONITOR-BACKLIGHT` 都统一改成 `nolimits` 的数值）。但这仍然是"软件选择的保守阈值"而不是硬件本身的物理极限，**真正的物理极限在 1.1 节的内核 trip point**，具体数字本次没有读到。所以"精简到只剩硬件安全保护"这个目标，最终要靠：(i) 确认内核 trip point 数值，(ii) 把 mi_thermald 所有场景的降频起点统一拉到接近那个数字。这是待办项，见第4节。
 
@@ -450,6 +452,13 @@ Joyose 已被 owner 判定 DELETE（`analysis/DECISIONS.md` 2026-12-03d）。以
 **关键结论4（owner最关心的问题的答案）**：真正拥有"critical"级别（145°C）、会被内核认定为硬件安全终点的，是三个 **PMIC 温度区**（`pm6450_tz`/`pm7250b_tz`/`pm8010e_tz`），不是 CPU/GPU 自身的 thermal zone。CPU/GPU/NPU 自己的 zone 最高只到 `hot`=115°C（无critical）。但 `pm6450_tz` 通过 cooling-map 直接控制 `cpu0_pause`~`cpu3_pause`（`dtbo.img.fdt0.dts:2656-2659`），`pm7250b_tz`/`pm7250b-bcl-lvl*` 控制 `cpu4_pause`/`cpu5_pause`/`modem_lte_dsc`等（`dtbo.img.fdt0.dts:2647-2653`），GPU 则被 `socd`节点下的`msm_gpu` cooling-map（`dtbo.img.fdt0.dts:2648`）控制——即 **CPU/GPU 的物理降频/关核动作，最终是被 PMIC 温度区的 trip（95/115/145°C）和 CPU/GPU 自身 zone 的 trip（95 tj_cfg GPU专属/110 emerg CPU专属/115 hot 全部）共同触发的，两条链路并行，145°C critical 是目前能读到的最高一级硬件判据**。
 
 综上，第1.1节"未读到具体数值"的缺口已解决：**内核trip point的真实物理安全线是 95°C（GPU/NPU的tj_cfg/junction-config passive，与TTJ软限数值重合）→ 110°C（CPU次要核心的emerg-cfg passive）→ 115°C（所有CPU/GPU/NPU/Modem/DDR/AOSS zone共有的hot）→ 145°C（PMIC pm6450_tz/pm7250b_tz/pm8010e_tz的critical，是目前读到的最高硬件判据）**。95°C TTJ软限相对GPU/NPU硬件trip几乎同步触发，相对CPU硬件trip（110/115°C）则提前15-20°C收紧，是比硬件更保守的软件层。
+
+#### 7.A.4 删除 `MONITOR-BCL` 之后，是否还有独立于 mi_thermald 之外的硬件保护？（2026-12-24 追加，详见 `analysis/reports/perf_cleanup/miuibooster_temp_state_findings.md` 第6节）
+
+对应 owner 待决策事项：`MONITOR-BCL`（`sensor BAT_SOC`，`device hotplug_cpu2+hotplug_cpu3+hotplug_cpu6`，17份场景数值相同）是防止电池老化内阻升高、大电流下电压跌落到烧坏SoC供电轨的软件兜底，删除前需要知道有没有独立的硬件兜底。
+
+- **已确认（DT证据）**：本表里 `pm7250b-bcl-lvl0~2` 这3个"伪trip"（温度字段异常小，此前标注疑为非温度量）现已确认是 PMIC 内硬件电流/电压比较器 **`bcl@1d00`（`compatible = "qcom,bcl-v5"`）**的3级中断（`interrupt-names = "bcl-lvl0/1/2"`）在内核 thermal 框架里的封装。`dtbo.img.fdt0.dts:2648-2659` 显示这3级中断各自通过**内核** cooling-map 直接挂到 `msm_gpu`（GPU降速）、`modem_lte_dsc`/`modem_nr_dsc`（基带降速）、`cpu4_pause`~`cpu7_pause`（CPU核心pause）——**这条链路由内核 thermal framework 自己驱动，和 `mi_thermald` 进程、`thermal-*.conf` 里的 `MONITOR-BCL` 段（走 `BAT_SOC` 指标）是两条独立信号源**。结论：**删除 conf 里的 `MONITOR-BCL` 段，不会移除这条内核级 BCL 硬件中断响应链路**，它依然会在PMIC检测到电压跌落时独立生效（降GPU/基带/CPU4-7，不含CPU2/3/6——这是和conf软件段`hotplug_cpu2+cpu3+cpu6`覆盖范围不同的另一组核心）。
+- **未确认/inconclusive（真正意义的 UVLO/OCP 自主断电电路）**：全仓库（含本节`dtb/`全部15个文件、`bundle/tree/`、`qti_battery_charger_main.ko`的strings、`charginghal/`全部文件）搜索 `UVLO`/`OCP`/`under-voltage`/`over-current`/`brownout` 等关键词**零命中**。这既不能证实也不能证伪——PMIC的UVLO/OCP按惯例是芯片流片写死或OTP配置的模拟电路参数，**本来就不会出现在Linux device tree的文本属性里**（DT里能看到的都是需要通知AP/带中断的子系统，如这里的`qcom,bcl-v5`）。**一般工程常识评估（非固件证据，仅供参考）**：PM6450/PM7250B/PM8010这类面向移动SoC的多路开关电源PMIC，按行业惯例每路buck/boost基本都会有独立于处理器软件的UVLO/OCP模拟保护（AP未启动/已crash时PMIC也要能自保），触发表现通常是**立即断电（硬关机）**而非BCL式的渐进软件降速。若此常识成立，删除`MONITOR-BCL`后最坏情况应是：先触发上面已确认的硬件BCL中断→内核降速，若电压跌得更快更低，PMIC的UVLO/OCP（若存在）会在更底层自主断电（表现为突然关机），不会导致电气损伤；但**没有该PMIC具体型号datasheet或真机验证，这一条不能和本节其他二进制级证据同等confidence对待**。
 
 ---
 

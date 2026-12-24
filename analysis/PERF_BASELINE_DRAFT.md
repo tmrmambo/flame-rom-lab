@@ -460,6 +460,15 @@ Joyose 已被 owner 判定 DELETE（`analysis/DECISIONS.md` 2026-12-03d）。以
 - **已确认（DT证据）**：本表里 `pm7250b-bcl-lvl0~2` 这3个"伪trip"（温度字段异常小，此前标注疑为非温度量）现已确认是 PMIC 内硬件电流/电压比较器 **`bcl@1d00`（`compatible = "qcom,bcl-v5"`）**的3级中断（`interrupt-names = "bcl-lvl0/1/2"`）在内核 thermal 框架里的封装。`dtbo.img.fdt0.dts:2648-2659` 显示这3级中断各自通过**内核** cooling-map 直接挂到 `msm_gpu`（GPU降速）、`modem_lte_dsc`/`modem_nr_dsc`（基带降速）、`cpu4_pause`~`cpu7_pause`（CPU核心pause）——**这条链路由内核 thermal framework 自己驱动，和 `mi_thermald` 进程、`thermal-*.conf` 里的 `MONITOR-BCL` 段（走 `BAT_SOC` 指标）是两条独立信号源**。结论：**删除 conf 里的 `MONITOR-BCL` 段，不会移除这条内核级 BCL 硬件中断响应链路**，它依然会在PMIC检测到电压跌落时独立生效（降GPU/基带/CPU4-7，不含CPU2/3/6——这是和conf软件段`hotplug_cpu2+cpu3+cpu6`覆盖范围不同的另一组核心）。
 - **未确认/inconclusive（真正意义的 UVLO/OCP 自主断电电路）**：全仓库（含本节`dtb/`全部15个文件、`bundle/tree/`、`qti_battery_charger_main.ko`的strings、`charginghal/`全部文件）搜索 `UVLO`/`OCP`/`under-voltage`/`over-current`/`brownout` 等关键词**零命中**。这既不能证实也不能证伪——PMIC的UVLO/OCP按惯例是芯片流片写死或OTP配置的模拟电路参数，**本来就不会出现在Linux device tree的文本属性里**（DT里能看到的都是需要通知AP/带中断的子系统，如这里的`qcom,bcl-v5`）。**一般工程常识评估（非固件证据，仅供参考）**：PM6450/PM7250B/PM8010这类面向移动SoC的多路开关电源PMIC，按行业惯例每路buck/boost基本都会有独立于处理器软件的UVLO/OCP模拟保护（AP未启动/已crash时PMIC也要能自保），触发表现通常是**立即断电（硬关机）**而非BCL式的渐进软件降速。若此常识成立，删除`MONITOR-BCL`后最坏情况应是：先触发上面已确认的硬件BCL中断→内核降速，若电压跌得更快更低，PMIC的UVLO/OCP（若存在）会在更底层自主断电（表现为突然关机），不会导致电气损伤；但**没有该PMIC具体型号datasheet或真机验证，这一条不能和本节其他二进制级证据同等confidence对待**。
 
+#### 7.A.5 `bin_mi_thermald` 完整函数功能普查（2026-12-24 追加，详见 `analysis/reports/perf_cleanup/mi_thermald_full_function_inventory.md`）
+
+对应 owner 诉求：在考虑更激进地放宽/重写 mi_thermald 的 thermal mitigation 配置之前，先排除"有没有尚未调查到的函数涉及SAR/RF暴露或充电安全互锁"。方法：IDA Hex-Rays 对该91KB ELF做**全量**反编译（103个有实现体的函数，另154个为libc PLT桩），逐一归类。
+
+- **分类统计**：(a)核心引擎78个、(b)CPU/GPU热缓解8个、(c)电池/充电相关监控4个、(d)网络/基带限速0个专属函数、(e)SAR/RF/合规0个、(f)日志/诊断/编译器样板13个。
+- **SAR/RF暴露/合规：明确核实为无**（非"没搜到"）——固件里有一张认识 `pa_2gtherm`/`pa_4gtherm`/`modem_therm`/`modem1_pa0-1` 等PA/基带传感器名字的识别表，但只被 `get_key_tz_msg_index` 用于日志/编号识别，不参与任何权重计算或限速判断；17份conf里没有一个zone的`sensor`字段用到这些名字；全二进制没有proximity/光感相关代码路径。
+- **新发现**：`MONITOR-WIFI-LIMIT`/`MONITOR-MODEM-5GTO4G`（WiFi限速、5G→4G切换）与 `TEMP_STATE` 是**同一套机制**——都经 `generic_devices_init`→`generic_set_level` 写入纯状态sysfs节点（`wifi_limit`/`modem_limit`/`poor_modem_limit`，`thermald-devices.conf`里同样只有`path`无`cooling_name`），都读同一个VIRTUAL-SENSOR合成温度。即 mi_thermald 自己从不直接调低WiFi/基带发射功率，只是写一个分类数值，真正响应动作在本二进制之外（未审查）。若后续清理"省电/体验类"降频，这组zone与TEMP_STATE同属可清理类别，处置边界也相同。
+- 未发现充电安全互锁相关新代码路径（充电决策逻辑仍在内核 `qti_battery_charger_main.ko`，不在本二进制）。
+
 ---
 
 ### 7.B 充电HAL盲区补充调查（解决第6.3节"已排查但未发现≠已证明不存在"的缺口）

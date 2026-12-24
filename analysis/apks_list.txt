@@ -34,3 +34,5 @@ system_ext|/priv-app/Settings/Settings.apk
 system|/system/framework/framework-res.apk
 system_ext|/xbin/miuibooster
 system_ext|/framework/MiuiBooster.jar
+system_ext|/priv-app/SetupWizard/SetupWizard.apk
+system_ext|/framework/miui-services.jar

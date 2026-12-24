@@ -1,32 +1,34 @@
 # repack manifest: which finished APKs (BUILD_MANIFEST.md) go into which partition path in the
 # product_a / system_ext_a / mi_ext_a EROFS rebuilds, and where repack_job.sh should fetch each one from.
 #
-# source_url is TODO for everything except the pilot (HTMLViewer, which is NOT itself in this list since
-# it lives in system_a/ext4 and is out of scope for mode=repack's first milestone). Fill in a real URL
-# (GitHub Release asset, same pattern as pilot-htmlviewer-1) before this manifest can drive a real run.
+# source_url resolved 2026-12-25: all 23 point to GitHub Release asset "repack-build-2026-12-25"
+# (same mechanism as pilot-htmlviewer-1). Total upload 900,939,576 bytes across 23 files; two
+# individually exceed git's 100MB hard limit (settings_override 207MB, camera 161MB) so a plain
+# git-tracked copy was never an option -- release assets have no such per-file limit and don't
+# consume the separate, much smaller Git LFS storage/bandwidth quota.
 # Format: partition<TAB>path-inside-partition<TAB>source_url
 #
 # partition	path	source_url
-product	/priv-app/MiuiCamera/MiuiCamera.apk	TODO
-product	/app/MIUIThemeManagerGlobal/MIUIThemeManagerGlobal.apk	TODO
-product	/app/XmsCore/XmsCore.apk	TODO
-product	/priv-app/MiuiHome/MiuiHome.apk	TODO
-product	/priv-app/MIUISecurityCenterGlobal/MIUISecurityCenterGlobal.apk	TODO
-product	/app/SecurityCoreAdd/SecurityCoreAdd.apk	TODO
-product	/priv-app/MISettings/MISettings.apk	TODO
-product	/app/MIUISystemUIPlugin/MIUISystemUIPlugin.apk	TODO
-product	/app/MIUINotificationCenterT/MIUINotificationCenterT.apk	TODO
-product	/app/MIUIGuardProviderGlobal/MIUIGuardProviderGlobal.apk	TODO
-product	/app/AnalyticsCore/AnalyticsCore.apk	TODO
-product	/app/MiTrustService/MiTrustService.apk	TODO
-product	/data-app/MIUINotes/MIUINotes.apk	TODO
-product	/data-app/MIUIDeskClockGlobal/MIUIDeskClockGlobal.apk	TODO
-system_ext	/priv-app/AuthManager/AuthManager.apk	TODO
-system_ext	/app/PowerKeeper/PowerKeeper.apk	TODO
-system_ext	/app/MiuiDaemon/MiuiDaemon.apk	TODO
-system_ext	/priv-app/HyperPhone/HyperPhone.apk	TODO
-system_ext	/priv-app/FindDevice/FindDevice.apk	TODO
-system_ext	/priv-app/Settings/Settings.apk	TODO
-system_ext	/priv-app/MiuiSystemUI/MiuiSystemUI.apk	TODO
-mi_ext	/product/app/Joyose/Joyose.apk	TODO
-mi_ext	/product/priv-app/MIUIContactsTGlobal/MIUIContactsTGlobal.apk	TODO
+product	/priv-app/MiuiCamera/MiuiCamera.apk	https://github.com/tmrmambo/flame-rom-lab/releases/download/repack-build-2026-12-25/com.android.camera.apk
+product	/app/MIUIThemeManagerGlobal/MIUIThemeManagerGlobal.apk	https://github.com/tmrmambo/flame-rom-lab/releases/download/repack-build-2026-12-25/com.android.thememanager.apk
+product	/app/XmsCore/XmsCore.apk	https://github.com/tmrmambo/flame-rom-lab/releases/download/repack-build-2026-12-25/com.miui.core.apk
+product	/priv-app/MiuiHome/MiuiHome.apk	https://github.com/tmrmambo/flame-rom-lab/releases/download/repack-build-2026-12-25/com.miui.home.apk
+product	/priv-app/MIUISecurityCenterGlobal/MIUISecurityCenterGlobal.apk	https://github.com/tmrmambo/flame-rom-lab/releases/download/repack-build-2026-12-25/com.miui.securitycenter.apk
+product	/app/SecurityCoreAdd/SecurityCoreAdd.apk	https://github.com/tmrmambo/flame-rom-lab/releases/download/repack-build-2026-12-25/com.miui.securitycore.apk
+product	/priv-app/MISettings/MISettings.apk	https://github.com/tmrmambo/flame-rom-lab/releases/download/repack-build-2026-12-25/com.xiaomi.misettings.apk
+product	/app/MIUISystemUIPlugin/MIUISystemUIPlugin.apk	https://github.com/tmrmambo/flame-rom-lab/releases/download/repack-build-2026-12-25/miui.systemui.plugin.apk
+product	/app/MIUINotificationCenterT/MIUINotificationCenterT.apk	https://github.com/tmrmambo/flame-rom-lab/releases/download/repack-build-2026-12-25/com.miui.notification.apk
+product	/app/MIUIGuardProviderGlobal/MIUIGuardProviderGlobal.apk	https://github.com/tmrmambo/flame-rom-lab/releases/download/repack-build-2026-12-25/com.miui.guardprovider.apk
+product	/app/AnalyticsCore/AnalyticsCore.apk	https://github.com/tmrmambo/flame-rom-lab/releases/download/repack-build-2026-12-25/com.miui.analytics.apk
+product	/app/MiTrustService/MiTrustService.apk	https://github.com/tmrmambo/flame-rom-lab/releases/download/repack-build-2026-12-25/com.xiaomi.trustservice.override.apk
+product	/data-app/MIUINotes/MIUINotes.apk	https://github.com/tmrmambo/flame-rom-lab/releases/download/repack-build-2026-12-25/com.miui.notes.override.apk
+product	/data-app/MIUIDeskClockGlobal/MIUIDeskClockGlobal.apk	https://github.com/tmrmambo/flame-rom-lab/releases/download/repack-build-2026-12-25/com.android.deskclock_override.apk
+system_ext	/priv-app/AuthManager/AuthManager.apk	https://github.com/tmrmambo/flame-rom-lab/releases/download/repack-build-2026-12-25/com.lbe.security.miui.apk
+system_ext	/app/PowerKeeper/PowerKeeper.apk	https://github.com/tmrmambo/flame-rom-lab/releases/download/repack-build-2026-12-25/com.miui.powerkeeper.apk
+system_ext	/app/MiuiDaemon/MiuiDaemon.apk	https://github.com/tmrmambo/flame-rom-lab/releases/download/repack-build-2026-12-25/com.miui.daemon.apk
+system_ext	/priv-app/HyperPhone/HyperPhone.apk	https://github.com/tmrmambo/flame-rom-lab/releases/download/repack-build-2026-12-25/com.xiaomi.phone.apk
+system_ext	/priv-app/FindDevice/FindDevice.apk	https://github.com/tmrmambo/flame-rom-lab/releases/download/repack-build-2026-12-25/com.xiaomi.finddevice.apk
+system_ext	/priv-app/Settings/Settings.apk	https://github.com/tmrmambo/flame-rom-lab/releases/download/repack-build-2026-12-25/com.android.settings_override.apk
+system_ext	/priv-app/MiuiSystemUI/MiuiSystemUI.apk	https://github.com/tmrmambo/flame-rom-lab/releases/download/repack-build-2026-12-25/com.android.systemui_override.apk
+mi_ext	/product/app/Joyose/Joyose.apk	https://github.com/tmrmambo/flame-rom-lab/releases/download/repack-build-2026-12-25/com.xiaomi.joyose.apk
+mi_ext	/product/priv-app/MIUIContactsTGlobal/MIUIContactsTGlobal.apk	https://github.com/tmrmambo/flame-rom-lab/releases/download/repack-build-2026-12-25/com.android.contacts.override.apk

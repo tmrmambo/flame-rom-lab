@@ -469,6 +469,101 @@ Joyose 已被 owner 判定 DELETE（`analysis/DECISIONS.md` 2026-12-03d）。以
 - **新发现**：`MONITOR-WIFI-LIMIT`/`MONITOR-MODEM-5GTO4G`（WiFi限速、5G→4G切换）与 `TEMP_STATE` 是**同一套机制**——都经 `generic_devices_init`→`generic_set_level` 写入纯状态sysfs节点（`wifi_limit`/`modem_limit`/`poor_modem_limit`，`thermald-devices.conf`里同样只有`path`无`cooling_name`），都读同一个VIRTUAL-SENSOR合成温度。即 mi_thermald 自己从不直接调低WiFi/基带发射功率，只是写一个分类数值，真正响应动作在本二进制之外（未审查）。若后续清理"省电/体验类"降频，这组zone与TEMP_STATE同属可清理类别，处置边界也相同。
 - 未发现充电安全互锁相关新代码路径（充电决策逻辑仍在内核 `qti_battery_charger_main.ko`，不在本二进制）。
 
+#### 7.A.6 Dummy-stub/彻底删除 mi_thermald 的影响评估 + VIRTUAL-SENSOR 改接真实TTJ硬件zone的可行性（2026-12-25 追加，IDA Hex-Rays 对 `bin_mi_thermald` 新增函数级反编译，未执行任何改动）
+
+对应 owner 待决策事项：mi_thermald 软件侧温度节流过于保守，owner 在"整体 dummy-stub/删除该守护进程"与"把 VIRTUAL-SENSOR 改接到真实TTJ硬件zone"两条路线之间二选一，需要并行调查两条路线各自的影响/可行性，决策依据参见下方两部分。方法：IDA headless idalib 反编译 `devices_init`(0xc7e4)、`boost_init`(0x1152c)、`boost_monitor`(0x118b8)、`cpu_atc_enable_thread`(0x6bb0)、`virtual_read_temp`(0xadb8)、`simulated_sensor_init`(0x11db8) 全部函数体；交叉核对 `trippoint_charginghal_out/dtb/` 全部15个dts文件里 `qcom,tzone-names`/`*_tj_cfg =`/`*_config =` 属性。
+
+##### Part A：dummy-stub / 彻底删除 mi_thermald 的影响
+
+**1. init.rc 启动方式 —— 不会导致系统级重启循环或 init panic**
+
+`bundle/tree/vendor/etc/init/init.mi_thermald.rc`：
+```
+service mi_thermald /system/vendor/bin/mi_thermald
+    class main
+    user root
+    group system
+    seclabel u:r:mi_thermald:s0
+```
+`class main`，**没有 `critical` 标志，也不是 `class core`**。Android init 的"4分钟内崩溃4次→重启进入recovery"升级机制只对标了 `critical` 选项的服务生效，这里没有。二进制缺失时 `start mi_thermald` 只是 exec 失败、写一行 init 日志，不会 panic；若用 dummy-stub（进程存在但函数体全部 no-op），进程正常 fork/exec 成功，更不会触发任何崩溃重试逻辑。**结论：无论删除整个服务条目还是 dummy-stub 二进制本身，都不会触发系统级重启循环或 init panic**。
+
+**2. 下游读取方 —— 都是单向只读消费者，mi_thermald 消失后节点"冻结"或退回内核默认值，不会挂起/误判**
+
+- `temp_state`：`thermald-devices.conf`（`thermal_out/conf/thermald-devices.conf:20-26`）显示该节点 `path:/sys/class/thermal/thermal_message/temp_state`，mi_thermald 只是 `__open_2(path, O_RDWR)` 打开**已存在**的节点（厂商 `thermal_message` 驱动类的产物，不是 mi_thermald 自己创建的 sysfs 文件）。下游唯一确认的读取方 `ThermalManager.java`（6.2.2/6.2.3节已记录）用的是普通 `FileInputStream` 一次性读取+`FileObserver`监听写入事件，**没有任何"等待写入方存活"的阻塞逻辑**。mi_thermald 消失后该节点不会消失，只会停在最后一次写入的值（若进程运行中被杀）或内核驱动自身的上电默认值（若从未写入过，一般工程惯例是0=无异常，重启后即长期稳定为此值）。最坏情况是 PowerKeeper 的60Hz锁刷新率停在某个旧状态不再解锁（UX小问题），不是安全问题；多数情况下（尤其是重新刷机后全新开机）该节点会稳定读到"无异常"，反而更贴近 owner "不要有非硬件降频"的目标。`wifi_limit`/`modem_limit`/`poor_modem_limit` 结构完全相同（7.A.5节已确认是同一套 `generic_devices_init`/`generic_set_level` 机制），下游消费者未定位但同理：单向只读、无写入方不会挂起。
+- **结论：没有发现任何下游组件因为"写入方消失"而挂起或崩溃的代码路径**，全部是"停在某个值不再变化"的静态语义，不是"等待更新"的阻塞语义。
+
+**3. miuibooster/mcd 对 mi_thermald 存活的真实依赖 —— 比"BOOST_LIMIT 只读闸门"更深一层：mi_thermald 本身就是 boost 请求的执行者**
+
+Hex-Rays 反编译 `boost_init`(0x1152c)+`boost_monitor`(0x118b8) 发现：`/sys/class/thermal/thermal_message/boost` 这个节点的写入方是**另一个独立二进制 `/system_ext/bin/mcd`**（该二进制strings命中同一路径，见`binstr_out/s/system_ext_bin_mcd.strings.txt:280`及多份jadx `mcd.analysis.txt:413`），**真正消费/执行这个boost请求的是 mi_thermald 自己**——`boost_monitor` inotify监听该节点，解析出`cpuN:freq`/`cpumask:mask`格式的boost请求后，直接调用per-CPU/per-hotplug设备的`+72`处 set_level回调（即`thermal_cpu_set_level`/`std_cpu_set_level`/`hotplug_set_level`，和降频共用同一套设备结构体）把CPU频率临时顶高。**"BOOST_LIMIT" 本身甚至不是一个真实sysfs路径**：`devices_init`(0xc7e4)尾部硬编码创建了一个名为`"boost_limit"`的伪设备，`fd`字段被直接写死为`-1`（从未`__open_2`打开过任何文件），`generic_set_level`对它的写入调用因此必然静默失败——但`select_device_target`在调用这个空写之前仍会把算出来的target值写进设备结构体`+84`偏移；`boost_init`里`qword_17B98 = get_tdi_info("boost_limit")+84`直接拿到这个纯内存字段的指针，`boost_monitor`判断`*(int*)qword_17B98<=0`（即VIRTUAL-SENSOR算出的温度未超48°C/`MONITOR-BOOST_LIMIT`的trig阈值）才放行boost。**这整条链路（gate判断+boost执行）完全在mi_thermald进程内部闭环，没有任何外部组件读写过一个叫"boost_limit"的sysfs文件**。
+- **影响**：mi_thermald 被删除/dummy-stub后，`mcd`继续往`/thermal_message/boost`写入请求字符串会成功（节点由内核/厂商驱动承载，不依赖mi_thermald存在），**但不再有任何进程消费它**——`FrameRescueCenter`/`mcd`发起的临时CPU升频请求（"frame rescue"）全部变成静默空操作。这是一个**功能性退化**（游戏/重载场景下失去临时boost能力），**不是安全问题**，也不会导致`mcd`/miuibooster自身崩溃或挂起（fire-and-forget写入）。
+
+**4. TTJ 写入是纯反应式的，从不写入"更不安全"的值；删除后的残留风险有明确上界**
+
+`cpu_atc_enable_thread`(0x6bb0)完整反编译确认：该线程**只在收到`/sys/class/thermal/thermal_message/atc_enable`节点的写入事件（inotify）后才会写`/sys/kernel/thermal/ttj`**，函数体内**不存在任何无条件/启动时的初始写入**。且无论ATC是否启用，写入的始终是同一个95000基准值（"TTJ 95000 95000 95000"，或ATC启用时"TTJ %s 95000 95000"，`%s`来自另一个独立节点`/sys/kernel/thermal/atc`的校正量）——**没有任何代码路径会写出比95000更宽松的TTJ值**。
+- 删除/dummy-stub mi_thermald 后，这条用户态TTJ写入永久不再发生。`/sys/kernel/thermal/ttj`这个节点本身在从未被写入时的内核侧编译默认值是多少，**本仓库没有该驱动的内核源码，无法证实**（与7.A.4节PMIC UVLO/OCP"查不到≠不存在"同一类不确定性，用同样的 epistemic 标准对待，不升级为确定结论）。
+- 但这个不确定性**有明确上界**：7.A.2/7.A.3节已独立确认（DT级证据，内核启动时直接从设备树加载，完全不依赖任何用户态进程存活）——GPU/NPU 各自有一条`tj_cfg`/`junction-config`=95°C passive trip；CPU/GPU/NPU/Modem/DDR/AOSS**全部**zone共有`hot`=115°C trip；三个PMIC温度区有`critical`=145°C trip 并通过cooling-map直接控制CPU0-7/modem/GPU的pause/降速。这几层**不经过mi_thermald，也不经过`/sys/kernel/thermal/ttj`这个节点**。即使最坏情况下`ttj`节点的内核编译默认值比95°C更宽松，上面这几层DT硬件trip依然会在115°C（hot）、145°C（PMIC critical）止损，不存在"完全不设防、一路烧到物理损坏"的情形。
+
+**Part A 结论（安全性判定）**：**dummy-stub 或彻底删除 mi_thermald 整个进程是安全的**，给定本项目已独立确认的内核 DT trip point（95/110/115°C，7.A.2）、PMIC critical=145°C（7.A.3）、BCL硬件中断链路（7.A.4）均不依赖 mi_thermald 存活。精确的残留风险只有两项，均非安全问题：
+  - (a) **功能性退化（确定会发生）**：`mcd`/FrameRescue 发起的临时CPU升频（boost）请求会变成静默空操作，因为 mi_thermald 本身（不只是"BOOST_LIMIT闸门"）是这条链路唯一的执行者。
+  - (b) **有上界的未确认项（不构成实质风险）**：`/sys/kernel/thermal/ttj`节点在从未被用户态写入时的内核编译默认值未经本仓库证据证实，但即使它比95°C宽松，也会被独立存在的115°C硬件hot trip和145°C PMIC critical trip兜底，不存在无保护的结温失控路径。
+
+---
+
+##### Part B：VIRTUAL-SENSOR 改接真实TTJ硬件zone的可行性
+
+**1. 哪个真实内核thermal zone对应TTJ=95°C结温保护**
+
+交叉核对本次15个dts文件的`qcom,tzone-names`/`gpu0_tj_cfg =`/`gpu1_tj_cfg =`/`nspss_N_config =`字符串属性（`trippoint_charginghal_out/dtb/vendor_boot_dtb.fdt0~10.dts`及`dtbo.img.fdt0~3.dts`），确认：
+- GPU：单GPU核心变体注册为 `gpuss`（`qcom,tzone-names = "gpuss"`，`gpu_tj_cfg = "/soc/thermal-zones/gpuss/trips/tj_cfg"`，出现在fdt5~10共6个变体），双GPU核心变体注册为 `gpuss-0`/`gpuss-1`（`qcom,tzone-names = "gpuss-0", "gpuss-1"`，fdt0~4共5个变体），均带名为`tj_cfg`的trip=95°C passive（7.A.2节原始数值）。
+- NPU：`nspss-0`/`nspss-1`/`nspss-2`三个zone，各带名为`junction-config`的trip=95°C passive（与GPU数值相同，语义同为结温）。
+- **CPU没有对应档位**：`cpu-0-*`/`cpu-1-*`/`cpuss-0`/`cpuss-1`系列zone最早的trip是110°C（`cpuN-emerg-cfg`，仅次要核心）然后115°C（`hot`，全部核心），**不存在CPU自己的95°C硬件trip**（7.A.2关键结论2已记录）。
+- `qcom,tzone-names`这个DT属性值即为内核注册后 `/sys/class/thermal/thermal_zoneN/type` 实际读到的字符串（Qualcomm平台标准命名约定），具体本机是`gpuss`单档还是`gpuss-0`/`gpuss-1`双档取决于芯片变体，**改动前需要真机 `cat /sys/class/thermal/thermal_zone*/type` 核对**，本次仅静态dts证据不足以唯一确定。
+
+**2. `cpu_therm` 是否就是那个真实zone —— 不是，是另一个不代表硅片结温的板级/体感传感器**
+
+7.A.3节已把 `cpu_therm`/`quiet_therm`/`charger-therm`/`pa_therm1`/`pa_therm2`/`sys-therm-3/4/6/9` 归为"外围/电池/充电口/PMIC其他rail相关 zone"一类，这些zone各自只有1-2个trip，数值是**125°C passive**（个别混115/125），和GPU/NPU的`tj_cfg`/`junction-config`=95°C、CPU的`cpuN-emerg-cfg`=110°C/`hot`=115°C在**节点名、phandle、数值**三方面都对不上。`cpu_therm`大概率是贴近CPU封装外侧或主板上的NTC热敏电阻（板级/体感温度），不是芯片内部的结温传感器。**`quiet_therm`更不是**——它是VIRTUAL-SENSOR四路里权重23.6%的那个分量，命名和7.A.3节的"外围温度点"分类一致，语义上接近机身某处的"安静区"环境采样点。**结论：`cpu_therm`/`quiet_therm` 都不代表真实硅片结温，和owner假设(b)一致**。
+
+**3. 单传感器直通的conf语法/算法可行性 —— 机制上支持，但不建议整体替换共享的 `[VIRTUAL-SENSOR]` 定义**
+
+Hex-Rays反编译`virtual_read_temp`(0xadb8，`virtual_read_temp_0`@0xba60同构)确认算法是通用循环：按`sensors`数组个数（结构体`+96`）逐个累加`temp*weight`，循环结束后**只除一次**`weight_sum`（`+88`），再加一次该VIRTUAL-SENSOR自己的`compensation`（`+92`）和**一个全局的、与具体某个VIRTUAL-SENSOR无关的加性修正值**`dword_169AC`（由`board_sensor_temp_comp_thread`@0x6a80监听`board_sensor_temp_comp`节点写入，7.A.5节未提及的细节，这次新确认）。该循环对sensor个数**没有任何特判**——`sensors=1`时循环只跑一次，`weight=1000`/`weight_sum=1000`时等价于`raw_temp*1000/1000=raw_temp`，不存在除零或越界问题（只要`weight_sum≠0`，本提案里是1000）。**唯一需要owner知悉的细节**：即使把该VIRTUAL-SENSOR自己的`compensation`设成0，结果仍会被全局`dword_169AC`加成，不是绝对意义的"裸透传"——不过这个全局修正当前也在影响现有的4路混合值，不是本次改动引入的新偏差。
+
+**但有一个更根本的问题**：`VIRTUAL-SENSOR`这个名字在同一份conf文件里被8个不同领域的zone共享（`thermal-normal.conf`：`MONITOR-TEMP_STATE`刷新率锁、`SS-CPU0`/`SS-CPU6`CPU降频曲线、`MONITOR-GPU`、`MONITOR-BACKLIGHT`、`MONITOR-CCC`热插拔、`MONITOR-BOOST_LIMIT`、`MONITOR-WIFI-LIMIT`、`MONITOR-MODEM-5GTO4G`，均`sensor VIRTUAL-SENSOR`字段精确匹配同一个合成传感器实例）。如果直接把`[VIRTUAL-SENSOR]`这个共享定义本身改成"只读gpuss，weight 1000/1000/compensation 0"，**CPU降频曲线、WiFi/基带限速、刷新率锁会全部跟着GPU的结温走**——这是把一个不相关硅片（GPU）的温度错误接到CPU/WiFi/基带的降频判据上，对除`MONITOR-GPU`外的全部7个zone都是**正确性倒退**，不是"改接到更真实的硬件保护"。
+
+**结论：技术上单传感器直通没有语法/算法层面的硬伤，但不应该整体替换共享的`[VIRTUAL-SENSOR]`定义**。真正和"TTJ=95°C结温保护"语义对得上的只有GPU（`gpuss`/`tj_cfg`）和NPU（`nspss`/`junction-config`）两个域；CPU没有对应的95°C真实档位（最近的是110/115°C），WiFi/基带/刷新率/亮度这几个zone本来就和"结温"无关（它们现在用的是"体感舒适度"混合值，参见0.1节复核结论），谈不上"改接到真实TTJ zone"。而且即便只对`MONITOR-GPU`做这个改动，7.A.2节已确认内核自己的`gpuss`/`tj_cfg`=95°C trip**不依赖mi_thermald的conf就会独立生效**——这个改动不会新增保护，只是让mi_thermald软件侧的GPU冷却曲线触发点和硬件实际trip对齐（放宽保守裕度），效果类似"把SS-CPU0/SS-CPU6起始温度推迟"这类已在2.1/1.3节讨论过的体验调校，而不是修补安全缺口。
+
+**4. 若 owner 仍要推进，建议的具体改动（仅供审阅，未执行、未改任何文件）**
+
+不要直接改写共享的`[VIRTUAL-SENSOR]`段（会连带错改CPU/WiFi/基带/刷新率），改为**新增一个独立单传感器段**，只让`MONITOR-GPU`的`sensor`字段指向它，其余7个zone的`sensor VIRTUAL-SENSOR`保持不变：
+
+```diff
+ [VIRTUAL-SENSOR]
+ algo_type	virtual
+ sensors	cpu_therm	quiet_therm	charger-therm	battery
+ weight	333	236	-151	333
+ polling	2000
+ weight_sum	1000
+ compensation	7884
+ 
++[GPU-REAL-ZONE]
++algo_type	virtual
++sensors	gpuss
++weight	1000
++polling	2000
++weight_sum	1000
++compensation	0
++
+ [MONITOR-GPU]
+ algo_type	monitor
+-sensor	VIRTUAL-SENSOR
++sensor	GPU-REAL-ZONE
+ device	gpu
+ polling	2000
+ trig	45000	47000
+ clr	43000	45000
+ target	1	4
+```
+（即：新增`[GPU-REAL-ZONE]`段，`sensors`字段写`gpuss`——若真机核对后发现本机是双GPU核变体，应改写`gpuss-0`+`gpuss-1`两路、`weight 500 500`、`weight_sum 1000`，保持等权平均；再把`[MONITOR-GPU]`的`sensor VIRTUAL-SENSOR`一行改成`sensor GPU-REAL-ZONE`，`trig`/`clr`/`target`数值是否也要重新设定为更贴近95°C的档位由owner决定）。需要在`thermal-normal.conf`及其余16份场景conf里凡是出现`[*MONITOR-GPU]`/`[MONITOR-GPU]`段的地方都同步加这段改动。**本次未对任何`thermal-*.conf`做实际编辑/重新加密写回，也未碰`keys/`目录**。
+
 ---
 
 ### 7.B 充电HAL盲区补充调查（解决第6.3节"已排查但未发现≠已证明不存在"的缺口）

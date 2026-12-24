@@ -1,0 +1,8 @@
+{
+  "package": "com.android.settings",
+  "note": "Mechanism (A), owner decision 2026-12-03 + 2026-12-24: Settings is deliberately NOT code-patched (standing owner caution -- if the self-sign/patch route ever fails, Settings would not be installed at all, taking the whole Settings UI down). Component-override is the ONLY mechanism used here, and only on 1 target already identified: com.android.settings.bootloader.HeartbeatJobService (a cloud heartbeat job, BIND_JOB_SERVICE-protected, not part of any user-facing Settings screen). Deliberately rolled out LAST in this project's mechanism-(A) sequence (after trustservice/contacts/notes proved the pipeline), given this is the owner's highest-caution package.",
+  "disable_components": [
+    "com.android.settings.bootloader.HeartbeatJobService"
+  ],
+  "patches": []
+}

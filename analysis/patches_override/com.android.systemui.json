@@ -1,0 +1,17 @@
+{
+  "package": "com.android.systemui",
+  "note": "MIXED build (owner 2026-12-23 reclassification rule): component-override (android:enabled=false) on the 1 confirmed-safe manifest component, PLUS two dex patches neutralizing the embedded OneTrack SDK's self-contained OAID/ad-monitor module (plain Application-process code, not a manifest component, reached unconditionally whenever any OneTrack.track() call carries ad-monitor data or builds the common-property payload -- component-override cannot reach it). The com.miui.analytics-delegation question is already resolved safe (analytics is DUMMY-STUB, not deleted, so SystemUI's SDK gate-check keeps routing to analytics's own no-op'd OneTrackService/TrackService methods); this spec only closes the SEPARATE OAID/ad-monitor gap documented in analysis/reports/override_investigation/systemui.md section 1. All real UI (status bar/keyguard/notifications/controls/recents) untouched.",
+  "disable_components": [
+    "com.miui.systemui.analytics.SettingsJobSchedulerService"
+  ],
+  "patches": [
+    {"class": "com.xiaomi.onetrack.util.oaid.a", "method": "a", "desc": "(Landroid/content/Context;)Ljava/lang/String;", "body": "return-empty-string", "why": "Single OAID-harvesting entry point (com.xiaomi.onetrack.util.oaid.a.a().a(context)): confirmed called from com.xiaomi.onetrack.util.h (writeBack registration) to populate a map's 'oaid' key, and documented as attached to the common-property bundle sent with every tracked event (util.h / util.oaid harvester, vendor-specific MSA/Huawei/Honor ad-ID helpers behind it). Stubbing to return an empty string (the same default this.c already starts as before any real ID is ever fetched) means every caller that already tolerates an empty/unset oaid value (confirmed: util.h's 'oaid' map entry, the common-property builder) keeps working with 'no oaid', and the vendor-specific cross-app ID-harvesting helpers (util.oaid.helpers.* probing com.mdid.msa/com.huawei.hwid/com.hihonor.id) are never reached at all since this is their only caller."},
+    {"class": "com.xiaomi.onetrack.a.b.b", "method": "a", "desc": "(Lorg/json/JSONObject;)V", "body": "return-void", "why": "OTAdEvent.parseAdMonitor: the single method that reads the 'ot_ad_monitor' URL array out of a track-event JSON payload, tags api.ad.xiaomi.com URLs with a fresh tracking _sn_ UUID, and builds the list (field b) that the dedicated 'onetrack_ad_monitor_uploader'/'onetrack_ad_monitor_db' background HandlerThreads (a.c.b / a.a.a) persist and fire via direct HttpURLConnection. Returning void immediately leaves field b unset (null, its declared-but-never-initialized default), so the uploader/db HandlerThreads have nothing to persist or send -- same no-op-the-single-producer pattern as com.miui.daemon's JobDispatcher.commit / htmlviewer's Connection.request."}
+  ],
+  "verify": [
+    "manifest diff is exactly the 1 intended android:enabled=\"false\" addition",
+    "dex diff: only com.xiaomi.onetrack.util.oaid.a and com.xiaomi.onetrack.a.b.b changed, bodies match the spec exactly",
+    "status bar / quick settings / notification / nav bar / lock screen / recents classes byte-identical to original",
+    "com.miui.analytics-delegation path (as.l/n/s/t, be.ServiceConnectionManager) byte-identical to original -- untouched by this spec"
+  ]
+}

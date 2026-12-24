@@ -517,3 +517,5 @@ Joyose 已被 owner 判定 DELETE（`analysis/DECISIONS.md` 2026-12-03d）。以
 | `charger_diag.cfg` | **无法判断**（非文本二进制，224字节无可读字符串） | strings为空 |
 
 **回答owner的问题**：这7个此前完全没查过的二进制里，**确实存在"软性充电功率/速度限制"的证据，集中在`qti_battery_charger_main.ko`这一个内核模块**——按thermal分级的FCC（快充电流）限流表，以及58.0°C电池温度触发的强制充电状态切换。`charge_control_limit`这个sysfs节点（6.3.2节遗留问题）的真正写入方现已确认就是这个模块。但本次**没有找到"电池健康80%上限"这个具体数值或字面量**——如果这个产品确实有80%健康充电保护，它要么是(a) 由上层（micharge-service或framework）调用`battery_chg_set_cur_charge_cntl_limit`时传入80这个参数（调用方未定位），要么(b) 走的是`qcom,thermal-mitigation`设备树属性表（本次未从dtb里单独抠出具体数值），不是.ko文件自身字符串里写死的常量。其余5个文件（health/usb/usb.gadget/charger-ulog/charger_diag.cfg）**已查，均未发现独立于温度安全线之外的软性充电限制证据**，其中usb.gadget命中的是标准PD协议限电、health命中的是只读上报、其余3个要么证据为空要么内容不可读。
+
+**OWNER 2026-12-24 最终决定：快充限流维持原样，不清理。** 理由：这套15档FCC限流表（3400→385mA）和58°C强制切换保护的是电池化学安全/寿命，跟本文档其余清理项（CPU/GPU/刷新率温度门槛过于保守的"体验调校"）性质完全不同，不是同一类"可以放心去掉的软性限制"。另外这套机制刻在设备树（`qcom,thermal-mitigation` DT属性），不是普通用户态conf/XML，这个项目目前完全没有DTB/DTBO编辑工具链，改错有直接无法开机的风险，比目前碰过的任何用户态文件都更底层、更危险。综合"收益性质不同"+"风险层级不同"两点，不纳入本轮性能云控清理范围。

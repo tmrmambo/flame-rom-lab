@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "smoke | tools | trial-super | ... | trippoint"
+        description: "smoke | tools | trial-super | ... | repack | trippoint"
         required: true
         default: smoke
       firmware_url:
@@ -322,6 +322,30 @@ jobs:
           path: apks_out.tar.gz
           compression-level: 0
           retention-days: 1
+
+  repack:
+    # PROPOSED 2026-12-25, not yet reviewed/run. See analysis/reports/firmware_repack/ci_repack_pipeline_design.md.
+    # First milestone: EROFS-only (product/system_ext/mi_ext); ext4 system_a and untouched partitions stay
+    # byte-identical. ci/repack_job.sh stops before any image rebuild until analysis/repack_manifest.tsv has
+    # real source_url values (currently all TODO) -- see the design doc's open items.
+    if: ${{ inputs.mode == 'repack' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash ci/free_space.sh
+      - run: bash ci/setup_tools.sh
+      - name: Unpack super.img, inject finished APKs, rebuild + re-sign (verification-disabled vbmeta)
+        env:
+          URL: ${{ inputs.firmware_url }}
+        run: bash ci/repack_job.sh "$URL"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: repack
+          path: repack_out.tar.gz
+          compression-level: 0
+          retention-days: 3
 
   imgtest:
     if: ${{ inputs.mode == 'imgtest' }}

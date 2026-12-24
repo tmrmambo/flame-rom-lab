@@ -1,0 +1,32 @@
+# repack manifest: which finished APKs (BUILD_MANIFEST.md) go into which partition path in the
+# product_a / system_ext_a / mi_ext_a EROFS rebuilds, and where repack_job.sh should fetch each one from.
+#
+# source_url is TODO for everything except the pilot (HTMLViewer, which is NOT itself in this list since
+# it lives in system_a/ext4 and is out of scope for mode=repack's first milestone). Fill in a real URL
+# (GitHub Release asset, same pattern as pilot-htmlviewer-1) before this manifest can drive a real run.
+# Format: partition<TAB>path-inside-partition<TAB>source_url
+#
+# partition	path	source_url
+product	/priv-app/MiuiCamera/MiuiCamera.apk	TODO
+product	/app/MIUIThemeManagerGlobal/MIUIThemeManagerGlobal.apk	TODO
+product	/app/XmsCore/XmsCore.apk	TODO
+product	/priv-app/MiuiHome/MiuiHome.apk	TODO
+product	/priv-app/MIUISecurityCenterGlobal/MIUISecurityCenterGlobal.apk	TODO
+product	/app/SecurityCoreAdd/SecurityCoreAdd.apk	TODO
+product	/priv-app/MISettings/MISettings.apk	TODO
+product	/app/MIUISystemUIPlugin/MIUISystemUIPlugin.apk	TODO
+product	/app/MIUINotificationCenterT/MIUINotificationCenterT.apk	TODO
+product	/app/MIUIGuardProviderGlobal/MIUIGuardProviderGlobal.apk	TODO
+product	/app/AnalyticsCore/AnalyticsCore.apk	TODO
+product	/app/MiTrustService/MiTrustService.apk	TODO
+product	/data-app/MIUINotes/MIUINotes.apk	TODO
+product	/data-app/MIUIDeskClockGlobal/MIUIDeskClockGlobal.apk	TODO
+system_ext	/priv-app/AuthManager/AuthManager.apk	TODO
+system_ext	/app/PowerKeeper/PowerKeeper.apk	TODO
+system_ext	/app/MiuiDaemon/MiuiDaemon.apk	TODO
+system_ext	/priv-app/HyperPhone/HyperPhone.apk	TODO
+system_ext	/priv-app/FindDevice/FindDevice.apk	TODO
+system_ext	/priv-app/Settings/Settings.apk	TODO
+system_ext	/priv-app/MiuiSystemUI/MiuiSystemUI.apk	TODO
+mi_ext	/product/app/Joyose/Joyose.apk	TODO
+mi_ext	/product/priv-app/MIUIContactsTGlobal/MIUIContactsTGlobal.apk	TODO

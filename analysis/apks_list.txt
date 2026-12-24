@@ -32,3 +32,5 @@ system_ext|/priv-app/MiuiSystemUI/MiuiSystemUI.apk
 system_ext|/framework/framework-ext-res/framework-ext-res.apk
 system_ext|/priv-app/Settings/Settings.apk
 system|/system/framework/framework-res.apk
+system_ext|/xbin/miuibooster
+system_ext|/framework/MiuiBooster.jar

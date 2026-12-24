@@ -198,7 +198,7 @@ Joyose 已被 owner 判定 DELETE（`analysis/DECISIONS.md` 2026-12-03d）。以
 | 3 | `framepredict_dynconfig.xml` 25°C 起步的频率天花板（2.4节） | 把 `<thermal>` 段所有 `<trig>` 的 `big`/`pri` 值统一改成最高档位数值（比如 `big=3000 pri=3000` 或干脆删掉低温档只留 99°C 那档的宽松值），`<default>` 里 `performance` 模式同理拉满 | 直接编辑 XML 系统文件（`/system_ext/etc/framepredict_dynconfig.xml`），不涉及签名/APK，属于低风险改动类型，但需要先确认 miuibooster 二进制的消费逻辑（见第4节第4点），避免清空后 miuibooster 读到异常值而拒绝工作或回退到更保守的内置默认值 |
 | 4 | `thermallevel_to_fps.xml` 分级降帧率（2.5节，待owner确认是否属于清理范围） | 若 owner 确认也要清理：把 level 1-10 全部映射成同一个高帧率值（如 144），只保留内核真正到达危险温度后的强制降频（由 1.1 节的 trip point 机制接管，不依赖这个映射表） | 直接编辑 XML（`/vendor/etc/display/thermallevel_to_fps.xml`） |
 | 5 | Joyose 整包（3节） | 整包删除（含 privapp-permissions / sysconfig / customized-permissions 条目） | 沿用项目现有 DELETE 流程（owner 已拍板，不需要新增 patch spec） |
-| 6 | `computility.cpulevel`/`gpulevel`（2.6节，确认非降频但可顺手优化） | 可选：`build.prop` 里把 `cpulevel`/`gpulevel` 从 1 改成 5（HIGH），非必须 | `product/etc/build.prop` 文本编辑 |
+| 6 | `computility.cpulevel`/`gpulevel`（2.6节，确认非降频但可顺手优化） | **OWNER 2026-12-24 已拍板执行**：把 `product/etc/build.prop` 里 `persist.sys.computility.cpulevel`/`persist.sys.computility.gpulevel` 从 `1` 改成 `5`（HIGH 档）。非降频修复，纯粹顺手优化 | `product/etc/build.prop` 第185/186行文本编辑；**注意：这是本项目第一个"非APK系统文件"的改动，目前固件重打包层完全没搭建，这个改动暂时只能先记录，等重打包流程就位后一起落地**，不属于 `patch_apk.py`/`patch_apk_override.py` 能处理的范围 |
 
 以上全部方案均为**候选**，本次任务未执行、未修改任何文件、未触碰 `keys/` 目录。执行前建议的验证顺序：先单独做 #5（Joyose 删除，风险最低、owner已决策），再做 #2（PowerKeeper smali patch，有既有 patch_apk.py 工具链和 json spec 格式可以遵循），再做 #3/#4（直接改 XML，风险低但要先解决第4节第4点的 miuibooster 疑问），最后才碰 #1（thermal-*.conf，风险最高，直接关系到 1.1/1.2 节的安全线，必须先解决第4节第1/2点——内核 trip point 真实数值——再决定要推到多少度）。
 

@@ -668,3 +668,38 @@ Hex-Rays反编译`virtual_read_temp`(0xadb8，`virtual_read_temp_0`@0xba60同构
 **回答owner的问题**：这7个此前完全没查过的二进制里，**确实存在"软性充电功率/速度限制"的证据，集中在`qti_battery_charger_main.ko`这一个内核模块**——按thermal分级的FCC（快充电流）限流表，以及58.0°C电池温度触发的强制充电状态切换。`charge_control_limit`这个sysfs节点（6.3.2节遗留问题）的真正写入方现已确认就是这个模块。但本次**没有找到"电池健康80%上限"这个具体数值或字面量**——如果这个产品确实有80%健康充电保护，它要么是(a) 由上层（micharge-service或framework）调用`battery_chg_set_cur_charge_cntl_limit`时传入80这个参数（调用方未定位），要么(b) 走的是`qcom,thermal-mitigation`设备树属性表（本次未从dtb里单独抠出具体数值），不是.ko文件自身字符串里写死的常量。其余5个文件（health/usb/usb.gadget/charger-ulog/charger_diag.cfg）**已查，均未发现独立于温度安全线之外的软性充电限制证据**，其中usb.gadget命中的是标准PD协议限电、health命中的是只读上报、其余3个要么证据为空要么内容不可读。
 
 **OWNER 2026-12-24 最终决定：快充限流维持原样，不清理。** 理由：这套15档FCC限流表（3400→385mA）和58°C强制切换保护的是电池化学安全/寿命，跟本文档其余清理项（CPU/GPU/刷新率温度门槛过于保守的"体验调校"）性质完全不同，不是同一类"可以放心去掉的软性限制"。另外这套机制刻在设备树（`qcom,thermal-mitigation` DT属性），不是普通用户态conf/XML，这个项目目前完全没有DTB/DTBO编辑工具链，改错有直接无法开机的风险，比目前碰过的任何用户态文件都更底层、更危险。综合"收益性质不同"+"风险层级不同"两点，不纳入本轮性能云控清理范围。
+
+---
+
+#### 7.A.8 删除 mi_thermald 后"硬件级独立电池保护兜底"假设的核实（2026-12-25 追加，owner 决定彻底删除 mi_thermald 后的专项复核，IDA Hex-Rays 对 `qti_battery_charger_main.ko` 新增函数反编译 + 全仓库 DT/字符串核对，未执行任何改动）
+
+**背景**：7.A.7 节已确认，`mi_thermald` 的 `[MONITOR-BAT]` zone 是本机固件里**唯一**会主动把 `qti_battery_charger_main.ko` 注册的 `"battery"` cooling device 推向降档（15级FCC表，3400→385mA）的软件路径，删除 `mi_thermald` 后这条"按电池温度主动降低快充电流上限"的链路会永久停在最高档（3400mA）。owner 决定接受这个取舍，前提假设是：**存在独立于AP侧一切软件（含mi_thermald）之外的硬件级保护**（BMS/fuel-gauge IC 自身保护电路，和/或充电IC自身的硬件级过温/过压/过流保护），仍能在这条软件降档路径永久失效的情况下防止真实的电池损坏或热失控风险。本节专门核实这个假设在本机固件证据里是否成立。
+
+**1. 充电IC/BMS身份核实**
+
+- PMIC 侧 VADC（模数转换）节点（`dtbo.img.fdt0~3.dts` 4个overlay一致，`qcom,spmi-vadc`框架下）逐一列出的热敏/电压采样通道：`bat_therm`/`bat_therm_30k`/`bat_therm_400k`（电池本体热敏，三种分压比变体）、`bat_id`（电池ID电阻）、`chg_temp`、`charger_therm`、**`smb1390_therm`**（reg=`0x0e`）、`usb_in_i_uv`/`usb_in_v_div_16`、`vbat_sns`、`chg_sbux`、`mid_chg_div6`、`pm7250b_usb_conn_therm`。`smb1390_therm`+`pm7250b_usb_conn_therm`两个命名直接点出了两颗实际芯片：**SMB1390**（高通并联快充电荷泵IC，行业公开型号，常见于骁龙快充方案的"第二充电器"）和**PM7250B**（提供这组VADC通道的伴侪PMIC）。
+- `bundle_boot/vendor_boot/vendor_ramdisk00/lib/modules/modules.alias` 还命中 `qcom,smb2351`（绑定到通用 `qcom_spmi_pmic` 驱动做芯片识别/rev-id匹配，不是独立.ko），`qcom,pm7325`/`qcom,pm7325b`/`qcom,pm8550`/`qcom,pm8550b`/`qcom,pm8550ve`/`qcom,pm8550vs` 等PMIC家族GPIO别名——综合判断本机是高通新一代"PMIC+ADSP"架构（pm7325/pm8550系列主PMIC族 + PM7250B伴侣PMIC做热敏ADC + SMB1390做快充电荷泵 + smb2351相关的主开关充电芯片）。
+- **没有找到独立的fuel-gauge/BMS芯片型号字符串**：全仓库搜索 `qcom,fg-gen4`、`qcom,fg`、`bq27`/`bq28`、`max1726`等常见型号/兼容字符串均为0命中；也没有找到独立的 `smb1390.ko`/`smb5.ko`/`fg-gen4.ko` 等Linux原生驱动模块（`qti_battery_charger_main.ko.MISSING.txt`等只有这一个充电相关.ko被提取）。这与7.A.7节已确认的架构一致：**本机"电量计/充电决策"功能不是一个独立Linux内核驱动在管，而是跑在ADSP（高通音频/传感器协处理器）上的充电固件**，`qti_battery_charger_main.ko` 只是一个通过 `pmic_glink` IPC（opcode `0x10000800A`族）向ADSP收发请求/响应的"哑"RPC桩——本节用IDA新反编译了 `battery_psy_get_prop`：**任何power_supply属性（含`POWER_SUPPLY_PROP_HEALTH`）的读取，内核模块自己都不计算，而是组装一条消息调用`battery_chg_write()`发给ADSP，再从`battery_chg_callback()`填好的响应缓冲区里取值**——`battery_chg_callback`本身也只是按ADSP返回的opcode做消息分发（`queue_work`/`power_supply_changed`/`pm_wakeup_dev_event`），**全模块没有一次`request_irq`/`devm_request_irq`调用**，即没有任何来自充电硬件的中断是由这个Linux模块直接处理的。
+
+**2. 是否存在独立于`qcom,thermal-mitigation`软件表之外的硬件保护证据**
+
+- **没有找到 `qcom,jeita` 前缀的DT属性**：对所有已提取的 `dtbo.img.fdt0~3.dts`、`vendor_boot_dtb.fdt0~10.dts`（3个ART批次全部复核）全文搜索 `qcom,jeita`，**0命中**。本机DT里没有暴露标准高通JEITA充电电流/电压分区表。
+- **没有找到独立于`"battery"` cooling device之外、直接接到内核冷却设备框架的第二条充电侧硬件热故障中断/GPIO**：和CPU侧`bcl@1d00`/`qcom,bcl-v5`硬件比较器那种"DT里有独立节点+独立中断名+独立内核驱动"的证据形态不同，充电侧**没有**找到对应的"charger-thermal-fault"类中断名（搜索`interrupt-names`全文，命中的充电相关项只有`"eoc-int-en-set"`——End-Of-Charge中断，是正常充满检测，不是故障/过温中断）。
+- **但确实找到几条结构性的、独立于mi_thermald的证据**（虽然不是DT可见的硬件中断形态）：
+  - `qcom,shutdown-voltage`（`qti_battery_charger_main.ko.strings.txt:180`，配套`shutdown_volt_mv`字段）——一个由DT配置、传给ADSP的硬件式欠压关机电压阈值，和UVLO语义一致，运行时机制在ADSP侧，不依赖mi_thermald或任何AP用户态进程。
+  - `battery_charger_shutdown_req_msg`（`:1180`，配套`3BATTERY_CHG: %s: start adsp shutdown`/`0BATTERY_CHG: %s: Initiating a shutdown in 100 ms`日志）——**消息方向是ADSP主动推给AP**（"shutdown_req"，不是AP轮询后发指令），说明ADSP侧的充电固件本身具备主动发起关机请求的能力，这条链路的触发条件完全在ADSP固件内部，和mi_thermald是否存在无关。
+  - `POWER_SUPPLY_HEALTH_WATCHDOG_TIMER_EXPIRE`、`POWER_SUPPLY_HEALTH_SAFETY_TIMER_EXPIRE`、`POWER_SUPPLY_HEALTH_OVERHEAT`、`POWER_SUPPLY_HEALTH_OVERVOLTAGE`、`POWER_SUPPLY_HEALTH_OVERCURRENT`（`:1081-1092`，标准Linux power_supply健康枚举全集）——结合上面"get_prop全部round-trip到ADSP"的反编译结论，这些健康状态**是ADSP固件自己判定并上报的**，不是Linux内核或mi_thermald计算出来的。safety-timer/watchdog-timer是充电IC固件层常见的"充电超时/没有进展就停充"自保护，按架构应独立运行于ADSP自己的控制循环里。
+  - `ship_mode_type`枚举区分`SHIP_MODE_PMIC`和`SHIP_MODE_PACK_SIDE`（`:1077-1078`）——`PACK_SIDE`字面意思是"电池包侧"，暗示电池本体可能带有自己的保护/计量电路，是另一层独立性线索，但本仓库没有进一步的电池包侧IC型号或寄存器证据。
+  - `moisture_detection_en`/`moisture_detection_status`（USB-C CC脚积水检测）——性质不同（防水损不防热），但证明这颗充电IC确有不经过mi_thermald的独立硬件安全特性类别存在。
+
+**3. 关键问题的直接回答**："是否存在一条独立于`qcom,thermal-mitigation`软件表、直接接入内核冷却设备/电源框架的第二条充电侧硬件热故障通路"——
+
+**本仓库现有证据下的回答是：架构上非常可能存在，但看不到寄存器/中断级别的直接证据，因为这条逻辑整体运行在ADSP固件里，而不是在AP内核/设备树的可见范围内。** 这和CPU侧`bcl@1d00`那种"DT节点+中断名+内核驱动全部在AP侧、可以直接反编译confirm"的情况不是同一种可验证性——不是"确认不存在"，而是"这类保护如果存在，大概率是以ADSP固件内部逻辑的形式存在，而ADSP固件本身没有被提取/反编译进本仓库，无法进一步验证触发阈值、具体动作（停充/降流/切断MOSFET）"。
+
+**结论（本节核心交付物）—— 判定：PARTIALLY CONFIRMED（部分确认，找到了确凿的"架构性独立"证据，但不是owner设想的"DT可见的硬件中断"那种形态）**
+
+- **确认的部分**：`qti_battery_charger_main.ko`反编译证实，本机的电池/充电"决策权"从一开始就不在AP侧（不在Linux内核、更不在mi_thermald这个用户态daemon手里）——它只是一个无`request_irq`的纯IPC转发桩，真正的健康判定、安全计时器、关机电压阈值、甚至"主动发起关机请求"的能力，全部resides在ADSP侧的充电固件里，且该固件运行不依赖mi_thermald是否存活。换句话说，**mi_thermald的`[MONITOR-BAT]`zone从来都只是"锦上添花"式的、单向请求降档的外部输入，从未是ADSP充电固件自身安全判断的唯一或主要依据**——这与7.A.7节"永久停在最高档3400mA"的结论并不矛盾（那是FCC软性限流表这一级的事实），本节确认的是**在FCC软性限流表之外，还有一层由ADSP固件自主运行、不经过mi_thermald或任何AP用户态进程的充电健康/安全监控**，这层监控独立存在，删除mi_thermald不会使其失效。
+- **未能确认的部分**：(a) 没有找到`qcom,jeita`前缀DT属性，不能证明本机启用了高通标准JEITA硬件分区限流表；(b) 没有找到独立于`"battery"` cooling device之外、挂在内核冷却设备框架上的第二条充电热故障中断/GPIO（owner设想的、和BCL同构的那种证据形态）；(c) ADSP固件二进制本身未被提取/反编译，`POWER_SUPPLY_HEALTH_OVERHEAT`等状态具体在什么温度/电压/电流阈值触发、触发后具体执行什么动作（降流/停充/硬件断开MOSFET），本仓库现有证据**看不到数值**，这部分是**INCONCLUSIVE（非"确认不存在"，而是"这类信息正常就应该在ADSP固件或充电IC模拟电路里，不会出现在AP侧DT/内核源码/.ko字符串表的可解析范围内"）**——和此前PMIC UVLO/OCP问题的处理方式一致：不能因为在AP侧材料里找不到，就倒推"硬件层没有这个保护"。
+- **给owner的直接可执行结论**：删除`mi_thermald`后，"按VIRTUAL-SENSOR综合温度降低快充电流上限"这一条软件链路会永久失效（7.A.7节结论不变），**但这不等于"电池/充电完全没有任何独立安全网"**——本仓库的证据支持"存在一层架构上独立、运行在ADSP固件里、不依赖mi_thermald的充电健康监控"，这层监控大概率（基于对高通这一代"充电决策上移到ADSP"平台的通用认知，而非本仓库直接证据）包含了某种形式的过温/过压/过流/安全计时器保护，但本仓库**拿不出具体的触发温度数值或寄存器级证据**，无法做到像BCL那样"CONFIRMED"级别的证实。是否接受这个"架构性独立但数值未知"的保护水平作为彻底删除mi_thermald的前提，**仍需owner自行权衡**，本节不代为决策，仅交付证据链。
+
+---

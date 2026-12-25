@@ -32,3 +32,4 @@ system_ext	/priv-app/Settings/Settings.apk	https://github.com/tmrmambo/flame-rom
 system_ext	/priv-app/MiuiSystemUI/MiuiSystemUI.apk	https://github.com/tmrmambo/flame-rom-lab/releases/download/repack-build-2026-12-25/com.android.systemui_override.apk
 mi_ext	/product/app/Joyose/Joyose.apk	https://github.com/tmrmambo/flame-rom-lab/releases/download/repack-build-2026-12-25/com.xiaomi.joyose.apk
 mi_ext	/product/priv-app/MIUIContactsTGlobal/MIUIContactsTGlobal.apk	https://github.com/tmrmambo/flame-rom-lab/releases/download/repack-build-2026-12-25/com.android.contacts.override.apk
+system_ext	/framework/miui-services.jar	https://github.com/tmrmambo/flame-rom-lab/releases/download/repack-build-2026-12-25/miui-services.jar

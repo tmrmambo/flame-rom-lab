@@ -1,7 +1,7 @@
 {
   "jar": "miui-services.jar",
   "partition_path": "system_ext/framework/miui-services.jar",
-  "status": "SPEC ONLY -- NOT BUILT. See analysis/DECISIONS.md 2026-12-25 entry for the two infra blockers (raw jar binary not retained locally; google/smali's latest GitHub release ships no baksmali/smali jar assets). Nothing here has been run against real bytecode yet.",
+  "status": "BUILT + VERIFIED 2026-12-25 (second session). Both infra gaps resolved: real jar pulled to apks_out/apk/system_ext/framework/miui-services.jar (12,585,410 bytes); baksmali/smali 3.0.10 fat jars sourced from github.com/baksmali/smali (fork of google/smali that still ships release assets, unlike google/smali itself which has shipped zero assets since 3.0.0) into tools/smali/. Built with ci/patch_jar.py, output out/miui-services.jar. See analysis/DECISIONS.md 2026-12-25 (third session) entry for full detail.",
   "note": "Defensive robustness patch, not a de-telemetry/de-bloat patch. com.miui.cloudbackup is scheduled for removal from this image (separate DELETE action, already decided). RestrictionsManagerService.closeCloudBackup() does an unguarded explicit startServiceAsUser(...) targeting cloudbackup's CloudBackupService component; once cloudbackup's APK is gone this throws unhandled and can crash system_server. Fix wraps ONLY that one call in a try/catch -- nothing else in the method, class, or jar changes. Found and first flagged by the 2026-12-24 session's miui-services delete-safety check (DECISIONS.md line ~295); this spec is the follow-up patch design for it.",
   "evidence": "jadx_src/miui-services/sources/com/miui/server/enterprise/RestrictionsManagerService.java:74-87 (method closeCloudBackup(int), desc (I)V, private, called once from the restriction-apply dispatcher at line 584 when case 16 (disallow auto-sync) is toggled true while a Xiaomi account is logged in for that user)",
   "target_method": {
@@ -37,9 +37,28 @@
     "smali_edit_template": {
       "find_regex": "invoke-virtual \\{[^}]*\\}, Landroid/content/Context;->startServiceAsUser\\(Landroid/content/Intent;Landroid/os/UserHandle;\\)Landroid/content/ComponentName;",
       "replace_template": ":try_start_flame_ccb\n<ORIGINAL_INVOKE_LINE_UNCHANGED>\n:try_end_flame_ccb\n.catch Ljava/lang/RuntimeException; {:try_start_flame_ccb .. :try_end_flame_ccb} :catch_flame_ccb\ngoto :goto_flame_ccb\n:catch_flame_ccb\nmove-exception <FREE_REG>\n:goto_flame_ccb",
-      "why_not_finalized": "The exact invoke-virtual register list and a register number provably free after this point (for move-exception) both depend on the real baksmali output of the compiled method, which this session could not obtain (see status field + DECISIONS.md). Finalizing <ORIGINAL_INVOKE_LINE_UNCHANGED> and <FREE_REG> is a 2-minute edit once the real smali exists; doing it blind risks picking a live register and corrupting the method."
+      "why_not_finalized": "RESOLVED (see below) -- was blocking on the real baksmali output; now finalized from the actual decode.",
+      "finalized_from_real_baksmali": {
+        "registers": ".registers 11 (2 ins: p0=this, p1=userId I -> locals v0-v8)",
+        "original_invoke_line": "invoke-virtual {v6, v5, v7}, Landroid/content/Context;->startServiceAsUser(Landroid/content/Intent;Landroid/os/UserHandle;)Landroid/content/ComponentName;",
+        "free_register": "v8 -- last written at line 253 (const-string v8, \"com.miui.cloudbackup.service.CloudBackupService\") as a transient arg to the ComponentName constructor at line 255; dead for the rest of the method (never read again, method falls through to :cond_72/return-void after the startServiceAsUser call), so safe to reuse for move-exception."
+      }
     }
   },
+  "patches": [
+    {
+      "class": "com.miui.server.enterprise.RestrictionsManagerService",
+      "method": "closeCloudBackup",
+      "desc": "(I)V",
+      "edits": [
+        {
+          "find": "invoke-virtual \\{[^}]*\\}, Landroid/content/Context;->startServiceAsUser\\(Landroid/content/Intent;Landroid/os/UserHandle;\\)Landroid/content/ComponentName;",
+          "replace": ":try_start_flame_ccb\ninvoke-virtual {v6, v5, v7}, Landroid/content/Context;->startServiceAsUser(Landroid/content/Intent;Landroid/os/UserHandle;)Landroid/content/ComponentName;\n:try_end_flame_ccb\n.catch Ljava/lang/RuntimeException; {:try_start_flame_ccb .. :try_end_flame_ccb} :catch_flame_ccb\ngoto :goto_flame_ccb\n:catch_flame_ccb\nmove-exception v8\n:goto_flame_ccb",
+          "expect": 1
+        }
+      ]
+    }
+  ],
   "verify_plan_once_buildable": [
     "decode the real miui-services.jar with baksmali (per-dex, matching ci/patch_jar.py), confirm closeCloudBackup(I)V's instruction_lines() match target_method.java_source 1:1 in semantics before editing",
     "apply the edit, reassemble with smali, confirm check_method-style re-decode shows ONLY the .catch/:try_start/:try_end/goto/move-exception/:catch/:goto additions around the one invoke -- every other instruction in the method byte-identical",

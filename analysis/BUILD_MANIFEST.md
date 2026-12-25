@@ -43,3 +43,13 @@ Known, accepted blast-radius note: unlike the dex-only `patch_apk.py` route, a F
 
 Blocker fixed 2026-12-25: Settings.apk references private `android:` framework drawables (zen-mode icons etc.) that apktool's bundled default framework jar lacks. Fix: installed the REAL device `framework-res.apk` (`apks_out\apk\system\system\framework\framework-res.apk`, pulled from `/system/framework/framework-res.apk`) into apktool's framework cache with `tools\jre17\bin\java.exe -jar tools\apktool\apktool.jar if <path>` (replaces framework id 1) before running `patch_apk_override.py`. No code changes needed to `patch_apk_override.py` itself -- apktool auto-resolves the newly-installed framework by package id on decode/rebuild.
 
+## System-server jar builds (mechanism: ci\patch_jar.py, dex-only, no manifest/resources/signing)
+
+Built by `ci\patch_jar.py` from the ORIGINAL jar (plain zip of classesN.dex, no AndroidManifest.xml/resources.arsc -- SYSTEMSERVERCLASSPATH, not the boot image) with `analysis\patches\<jar>.json`. No signing step (framework jars aren't APK-signed). Verification: (1) decode original vs. patched with baksmali, compare every class normalized for `.line`/comment noise AND the explicit-vs-implicit zero-value static-field-initializer round-trip quirk (same elision `patch_apk_override.py`'s verify already applies) -- must be byte-identical for every class outside the patch; (2) the one patched method's instruction diff must be exactly the intended addition, nothing else; (3) zip-level: entry list and every non-dex entry byte-identical to the original, only the touched classesN.dex entry differs. No `aapt2 dump badging` check applies (no manifest/resources to badge).
+
+| jar | partition path | original bytes | patched bytes | patches | changed dex | verified | sha256 |
+|---|---|---|---|---|---|---|---|
+| miui-services.jar | system_ext/framework/miui-services.jar | 12585410 | 12616239 | 1 | classes.dex | yes | bb666a416c2883159b74c68cc96f506f3aa8403383776105ed958d848b3d0c0d |
+
+Not yet wired into `analysis/repack_manifest.tsv` / `analysis/repack_remove_manifest.tsv` (separate, concurrent task owns those files) -- output is `out/miui-services.jar`, needs a new row for partition `system_ext`, path `framework/miui-services.jar` once that task picks it up.
+

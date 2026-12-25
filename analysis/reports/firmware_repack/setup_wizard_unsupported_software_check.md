@@ -268,3 +268,201 @@ verification chain does not change which lines of SetupWizard's or Provision's b
   nothing checked today changes that. This residual risk is about cross-region flashing specifically (which this
   project does not do); it was never about same-build re-signing + AVB-disable, which is the risk this update
   resolves.
+
+## 8. Update 2026-12-26: REAL-WORLD confirmation + the actual trigger found — `SystemServerImpl.enforceVersionPolicy()` in `miui-services.jar`
+
+**Section 7's "(b) CONFIRMED ABSENT" verdict is SUPERSEDED. It was wrong about the screen not existing — it was only
+right that Provision and SetupWizard are not the components that show it.**
+
+**New evidence driving this update:** the owner actually flashed a stock, unmodified HyperOS3 image via fastboot
+while deliberately cross-flashing regions (CN-region hardware + an International-region firmware build), and
+personally witnessed this exact "Unsupported software" screen appear — after a full Android boot completed, not as
+a bootloader/fastboot-level warning. This is direct, first-hand, real-device proof that the check fires somewhere
+in the system. Sections 1–7's conclusion that neither Provision nor SetupWizard contains a live trigger therefore
+could not mean "the screen doesn't exist" — it had to mean a third component is responsible.
+
+**Step 1 (per this task's instructions) — cross-package resource-ID references, repeated now across every
+already-decompiled package:** searched all of `jadx_src/*/sources` and `jadx_src/*/resources` (80+ packages,
+includes SystemUI, Settings, SecurityCenter, MiuiDaemon, PowerKeeper, etc., every package already decompiled in
+prior sessions) for the literal resource IDs `0x7f100397`/`0x7f100398` (hex and `const`-style), the decimal
+equivalents `2131755927`/`2131755928`, the resource names `software_version_mismatch`/
+`software_version_mismatch_summary`, and the cross-package-reference XML syntax
+`@com.android.provision:string/software_version_mismatch`. **Zero matches anywhere.** This confirms the earlier
+per-package findings still stand (Provision's copy really is dead, SetupWizard really doesn't contain or reference
+it) — and also rules out the specific "third component reads Provision's resource ID" hypothesis from this task's
+framing. The real mechanism, found below, is simpler: it does not reuse Provision's resource at all.
+
+**Step 3 (fallback, firmware-wide, not just jadx-decompiled packages) — this is what found it.** This repo already
+has a purpose-built tool for exactly this, run in a prior session and never fully mined: `ci/mmscan.py` /
+`ci/mmscan_job.sh`, a byte-level scanner over **every file in the mounted firmware tree** — `classes*.dex` inside
+every APK/JAR (660 zips, 1,641 dex/so members) plus every other plain file (10,685 files: native binaries, `.rc`,
+`.xml`, etc.) — for a pattern list that includes `show_version_mismatch`, `software_version_mismatch`,
+`software_account_mismatch`, `lock_region`, `region_lock`, and `WATU`. Its saved output, `mmscan_out/hits.tsv` /
+`mmscan_out/summary.txt`, already contained the answer:
+
+```
+{'countrycode': 72, 'lock_region': 7, 'show_version_mismatch': 3, 'WATU': 3,
+ 'software_account_mismatch': 2, 'software_version_mismatch': 2, 'region_lock': 2}
+```
+
+Filtering out the generic/expected `countrycode` and the two already-known dead hits inside
+`Provision.apk`'s `classes.dex` (software_account_mismatch / software_version_mismatch — same dead strings as
+sections 2–4, now also visible in the raw dex, confirming nothing new there), the narrow, specific patterns
+(`show_version_mismatch`, `WATU`, `lock_region`) hit **`system_ext/framework/miui-services.jar`'s `classes.dex`**:
+
+```
+system_ext/framework/miui-services.jar  classes.dex  WATU
+  "...WATU region can't run Other build; reboot into recovery!!!..."
+system_ext/framework/miui-services.jar  classes.dex  show_version_mismatch
+  "...--show_version_mismatch..."
+system_ext/framework/miui-services.jar  classes.dex  lock_region
+  "...ro.boot.lock_region..."
+```
+
+`miui-services.jar` already has a full decompile-with-resources in this repo at `jadx_src/miui-services/sources`
+(same jar analyzed in this report's unrelated `closeCloudBackup` patch work). It is a **framework jar loaded
+directly into `system_server`** (not an installed APK — no `AndroidManifest.xml`, no `Activity`, no UI of its own),
+running with full `android.uid.system` privilege from the earliest point of every boot.
+
+**The exact component and condition, quoted from `jadx_src/miui-services/sources/com/android/server/SystemServerImpl.java`:**
+
+```java
+public SystemServerImpl() {
+    PackageManagerServiceStub.get();
+    if ("file".equals(SystemProperties.get("ro.crypto.type"))
+            || "trigger_restart_framework".equals(SystemProperties.get("vold.decrypt"))) {
+        enforceVersionPolicy();
+    }
+}
+
+private static void enforceVersionPolicy() {
+    if (isLockRegion()) {
+        Slog.e(TAG, "WATU region can't run Other build; reboot into recovery!!!");
+        rebootIntoRecovery();
+    }
+    if (!"locked".equals(SystemProperties.get("ro.secureboot.lockstate"))) {
+        Slog.d(TAG, "enforceVersionPolicy: device unlocked");
+        return;
+    }
+    if (isIndiaHardware() && isDpcDlcProduct()) {
+        if (SystemProperties.get("ro.product.mod_device", "").contains("_in")) {
+            Slog.d(TAG, "enforceVersionPolicy:no in device");
+            return;
+        } else {
+            Slog.e(TAG, "IN hardware can't run Global build; reboot into recovery!!!");
+            rebootIntoRecovery();
+        }
+    }
+    if (isCnHardWare() && Build.IS_INTERNATIONAL_BUILD) {
+        Slog.e(TAG, "CN hardware can't run Global build; reboot into recovery!!!");
+        rebootIntoRecovery();
+    }
+}
+
+private static boolean isLockRegion() {
+    String str = SystemProperties.get("ro.miui.customized.region", "");
+    String str2 = SystemProperties.get("ro.boot.lock_region", "");
+    return (TextUtils.isEmpty(str2) || "other".equals(str2) || str.equals(str2)) ? false : true;
+}
+
+private static void rebootIntoRecovery() {
+    BcbUtil.setupBcb("--show_version_mismatch\n");
+    SystemProperties.set("sys.powerctl", "reboot,recovery");
+}
+```
+
+`BcbUtil.setupBcb()` (`jadx_src/miui-services/sources/com/android/server/BcbUtil.java`) talks to the local
+`uncrypt` socket to write a command string into the Block Control Block (the standard AOSP recovery-command
+mechanism, stored on the `misc` partition) and then `SystemProperties.set("sys.powerctl", "reboot,recovery")`
+immediately reboots the device into recovery mode with that BCB command pending. Recovery's own native UI then
+renders the block screen — this project's own earlier native-string dump of the recovery ramdisk
+(`recovery_out/hits.txt`) already shows `librecovery_ui_ext.so` contains a literal `version_mismatch` string
+token, confirming recovery's UI code (not Provision, not SetupWizard, not any APK at all) is what actually paints
+the title/body text for this screen. **This also resolves the apparent paradox in this task's own framing:** there
+is no cross-package resource-ID reference anywhere (confirmed again in Step 1 above) because the mechanism isn't a
+shared resource at all — Provision's `software_version_mismatch` string is simply unused, coincidentally similar
+text that was authored once (and abandoned) in an APK resource table, while the real, live screen is native
+recovery-UI content, reached via a `system_server` → BCB → reboot-to-recovery hop that crosses no APK boundary.
+
+**Why this matches the owner's observation exactly — the "post-boot, not bootloader-level" detail:**
+`SystemServerImpl`'s constructor runs during `system_server` bring-up, i.e. genuinely **after** the kernel/early
+boot/Zygote stage, as the owner described ("not a bootloader/fastboot-level warning — a post-boot Android
+screen"). On a mismatch it immediately writes the BCB and self-reboots into recovery, which is why the user sees:
+device boots → (system_server starts and instantly detects the mismatch) → device reboots itself → recovery's
+themed block screen. No fastboot/bootloader involvement at all until that automatic reboot.
+
+**Why it fires even on an unlocked bootloader (matching the owner's real test):** the `isLockRegion()`/WATU branch
+runs **unconditionally**, before the `ro.secureboot.lockstate` check. The two *other* region checks in the same
+function (`isIndiaHardware()`+`isDpcDlcProduct()`, and `isCnHardWare()`+`Build.IS_INTERNATIONAL_BUILD`) are gated
+behind `"locked".equals(ro.secureboot.lockstate)` and return early ("device unlocked") on an unlocked bootloader —
+but the WATU/`isLockRegion()` check at the top has no such gate. This is exactly why cross-flashing worked as a
+real-world trigger regardless of bootloader-unlock state.
+
+**The condition itself — resolving this task's central question (region/CSC vs. AVB/verification):**
+`isLockRegion()` reads exactly two `SystemProperties`, both plain customization/region tokens, nothing else:
+- `ro.boot.lock_region` — a `ro.boot.*` property, meaning it is sourced from the bootloader/kernel cmdline at
+  boot, **not from any file inside the `system`/`vendor`/`product`/`system_ext` images this project's work
+  touches.** Confirmed absent from every prop/file in this repo's entire extracted firmware tree (searched with
+  the same tooling used for `ro.miui.customized.region` below) — consistent with it being a per-unit,
+  hardware/fuse-level region token baked into this specific physical device, independent of whichever firmware
+  image is flashed onto it. This is the textbook mechanism behind Xiaomi's well-known "can't cross-flash CN↔Global"
+  hard block: the physical unit's own `lock_region` never changes no matter what you fastboot-flash.
+- `ro.miui.customized.region` — by contrast, this **is** a property of the flashed firmware: it is explicitly
+  whitelisted in `system_ext/etc/cust_prop_white_keys_list` (confirmed present in this repo's own extracted
+  `bundle/tree/system_ext/etc/cust_prop_white_keys_list:14`), i.e. a `cust`-partition-style, build-declared region
+  value that changes with whatever ROM/cust package is installed.
+- The condition is literally `lock_region not empty, not "other", and != customized.region` → mismatch → block.
+  **A pure region/CSC-identifier comparison.** `enforceVersionPolicy()` and everything it calls
+  (`isLockRegion`, `isCnHardWare`, `isDpcDlcProduct`, `isIndiaHardware`, `rebootIntoRecovery`, `BcbUtil`) contain
+  **zero** reads of `avb`/`vbmeta`/`veritymode`/`verifiedbootstate`/any rollback-index property, and **zero**
+  signature/certificate checks of any kind — `BcbUtil` only opens a local `uncrypt` LocalSocket to write a BCB
+  command string; there is no cryptographic verification anywhere in this path. The one property that does gate
+  the *other two* (non-WATU) checks, `ro.secureboot.lockstate`, is the bootloader's OEM fastboot-lock flag, not an
+  AVB/vbmeta verification-state property, and it does not gate the WATU/`isLockRegion()` branch at all.
+- **A second, unrelated "WATU" hit, noted so it isn't confused with the trigger above:**
+  `config_need_support_lock_watu` (`RecoverySystemServiceImpl.isDeviceSupportLock()`,
+  `jadx_src/miui-services/sources/com/android/server/recoverysystem/RecoverySystemServiceImpl.java`, and
+  `MiuiInitServer.java`) is a HyperOS-cust-feature-flag-gated **factory-reset-lock / DPC device-management** check
+  (disables factory reset when `persist.sys.dlc.lock`/`persist.sys.dpc.lock` are set) — a different feature that
+  happens to share the "WATU" name fragment. It does not show this screen and does not reboot into recovery; it
+  was checked and ruled out as the trigger.
+
+**(a) vs (b) verdict for this task's core question: (a) — CONFIRMED region/CSC-only check, irrelevant to this
+project's own same-region plan.**
+Exact component: `com.android.server.SystemServerImpl.enforceVersionPolicy()` → `isLockRegion()`, inside
+`system_ext/framework/miui-services.jar`, invoked from `SystemServerImpl`'s constructor on every normal
+(file-based-encryption) boot. Exact condition: `ro.boot.lock_region` (hardware/bootloader-cmdline-sourced,
+per-unit, unaffected by reflashing `system`/`vendor`/`product`/`system_ext`) not empty, not `"other"`, and not
+equal to `ro.miui.customized.region` (a cust-partition property belonging to whichever firmware build is actually
+flashed). This is precisely why the owner's deliberate CN-hardware + Intl-firmware cross-flash test triggered it —
+the unit's fused CN `lock_region` never changed, while the freshly-flashed Intl firmware's `ro.miui.customized.region`
+did not match it — and precisely why it is irrelevant to this project's actual plan: the project's plan keeps the
+device on its own existing region/build (no region change, no re-flash of a different region's firmware) and only
+locally re-signs/patches system APKs plus disables AVB (`--flags 3`). Neither value `isLockRegion()` reads is an
+AVB/vbmeta/signature/rollback-index property, and neither value changes as a result of this project's planned
+work: `ro.boot.lock_region` is outside every partition this project modifies, and `ro.miui.customized.region` stays
+the same because the region/build itself is not being changed. `isLockRegion()` therefore evaluates identically
+before and after this project's planned local modifications, and the two bootloader-lock-gated checks
+(`isIndiaHardware`/`isCnHardWare`) remain inert on this device's already-unlocked bootloader regardless. **No part
+of this screen's trigger reads AVB/verified-boot/signature/rollback state; this project's re-sign + AVB-disable
+plan does not need to change to avoid it, as long as the device's region and build are not changed.**
+
+## 9. Overall verdict (supersedes section 7)
+
+**(a) CONFIRMED** — this is a real, live, region/CSC-only hardware-vs-firmware mismatch check, not a dead/absent
+one as section 7 concluded. Found at `com.android.server.SystemServerImpl.enforceVersionPolicy()`/`isLockRegion()`
+in `system_ext/framework/miui-services.jar` (a `system_server`-loaded framework jar, not an APK), which on mismatch
+writes `--show_version_mismatch` to the BCB via `BcbUtil`/`uncrypt` and self-reboots into recovery, whose own
+native UI (`librecovery_ui_ext.so`, confirmed to contain a `version_mismatch` string token) paints the actual
+"Unsupported software" screen — explaining why the real-device test showed it as a post-boot screen that follows
+an automatic reboot into recovery, and why it fired even with the bootloader unlocked (the WATU check is not
+gated by `ro.secureboot.lockstate`). The check reads only two region/CSC properties
+(`ro.boot.lock_region` hardware-side, `ro.miui.customized.region` firmware-side) and nothing AVB/verified-boot/
+signature/rollback-related. Provision's and SetupWizard's clearances from sections 1–7 are **unaffected and still
+correct** — they really don't contain or trigger this screen; the real trigger was always a third, non-APK
+framework component, exactly as this task's hypothesis anticipated, though it does not work via a shared/
+cross-referenced resource ID (Step 1, repeated today, still finds zero such references) — it works by an
+independent native-recovery-UI screen reached through a `system_server`-triggered BCB reboot. For this project's
+actual plan (same region, same build, local re-sign + AVB-disable only): **irrelevant, as long as the region/build
+is not changed** — confirmed now with the real trigger identified and its condition read directly from decompiled
+code, not inferred from absence.

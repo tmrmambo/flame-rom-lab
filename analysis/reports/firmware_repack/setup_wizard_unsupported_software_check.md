@@ -137,3 +137,134 @@ a `jadx_targets*.txt`, run the CI `mode=apks` + jadx jobs — the same path alre
 in this project) and repeat this exact string search + backward trace against its decompile. Until that is done, the
 owner should **not** treat the Provision-level finding above as clearing the whole project's OOBE-stall risk — it only
 clears Provision.
+
+## 6. Update 2026-12-25 (continued again): SetupWizard.apk pulled, decompiled WITH resources, and checked
+
+**Input file confirmed before proceeding:** `apks_out/apk/system_ext/priv-app/SetupWizard/SetupWizard.apk`,
+15,824,843 bytes (matches the size stated when the file was handed off; verified again with `Get-Item`/`Get-FileHash`
+immediately before decompiling — SHA-256 `c95b47ecad2ab8d565f8cd5b92193e59978984b3b0399c4cf0d8328157afa8fc`).
+
+**Decompile:** ran the project's own jadx (`tools/jadx` 1.5.7, bundled `tools/jre17` OpenJDK 17.0.21.1, since no
+system Java was on PATH on this Windows box) **without** `--no-res` — i.e. deliberately not the
+`ci/jadx_job.sh` convention (which always passes `--no-res`), exactly as this project's own Provision re-check
+in section 2 above had to do, and for the same reason: a `--no-res` cache would hide `resources.arsc` content.
+Output: `jadx_src/com.google.android.setupwizard.withres/` (new folder; the package had no prior entry in
+`jadx_src/` at all — confirmed absent before this run). Decompile completed (`exit_code 3`, i.e. jadx's own
+"finished with errors" status): 9,303 classes / 49,478 methods loaded, 7,248 top-level classes processed, 40
+method-level decompile errors (0.5%) in unrelated AndroidX/GMS-internal code (RecyclerView, CoordinatorLayout,
+obfuscated `com.google.android.libraries.*` classes) — normal jadx behavior on a large, partially-obfuscated/
+R8-shrunk Google APK, and none of the failed methods are anywhere near the classes checked below. The manifest
+resolved cleanly: `package="com.google.android.setupwizard"`, `versionName="236.827749626"`, `targetSdkVersion="36"`
+(Android 16/Baklava). `resources/res/values*/` is fully populated (137 locale/config-qualified `values-*` folders,
+including `values-zh-rCN`/`-zh-rHK`/`-zh-rTW`) — confirming this was genuinely decompiled **with** resources,
+not a repeat of the Provision false start.
+
+**Step 1 — exact string + resource-name search, literal AND cross-package-ID:**
+- Literal substrings `Unsupported software`, `pose security risks`, `Contact your sales agent`,
+  `isn't supported by your device`, and the Chinese equivalents (`不支持的软件`, `软件版本不匹配`, `联系经销商`,
+  `不可知风险`, `该设备与软件版本不匹配`) — searched across the **entire** decompile tree (`resources/` — all 137
+  `values*` folders, `layout/`, `xml/`, `AndroidManifest.xml` — **and** `sources/` .java, in one pass):
+  **zero matches, anywhere.**
+- Resource names `software_version_mismatch`/`software_version_mismatch_summary` and siblings
+  `software_account_mismatch[_summary]` as symbolic `R.string.*`, as literal decimal/hex IDs
+  (`2131755927`/`2131755928`/`0x7f100397`/`0x7f100398`, and the `_925`/`_926`/`0x7f100395`/`0x7f100396` siblings):
+  **zero matches** in any `.java` file under `sources/`, and `com/google/android/setupwizard/R.java` (this
+  package's own, 8,000+-line generated R class) defines none of these field names — confirmed by direct grep of
+  the R class, not just the general sweep.
+- Cross-package reference check (the specific risk flagged in the task): searched for the literal string
+  `com.android.provision` (and bare `android.provision`) anywhere in `sources/` — **zero matches**. Since Android
+  resource IDs are package-local and a 0x7f10xxxx ID from Provision's table is meaningless inside SetupWizard's own
+  resource table unless SetupWizard explicitly opens Provision's `Resources` via
+  `createPackageContext("com.android.provision", ...)` (or an equivalent `Resources.getIdentifier(..., "com.android.provision")`
+  dynamic lookup) — and no such call, or even a bare mention of the package name as a string constant, exists
+  anywhere in the 7,248-class decompile. **The two packages do not reference each other's resources at all.**
+
+**Step 2 — AVB / verified-boot / rollback / signature check:**
+Searched all of `sources/` for `SystemProperties.get`, `ro.boot.verifiedbootstate`, `avb`, `vbmeta`, `rollback`,
+`veritymode`, `GET_SIGNATURES`/`checkSignatures`/`getSigningCertificateHistory`. Results, all unrelated to this
+screen:
+- `SystemProperties` reads found: `persist.adb.tradeinmode` (trade-in mode receiver), `setupwizard.feature.*`
+  (generic feature-flag plumbing, `goy.java`/`gwf.java`), `ro.debuggable`/`aoj.feature.debug` (debug-build gating),
+  `ro.boot.hardware.sku`/`ro.boot.hardware.revision`/`ro.build.characteristics`/`ro.hardware.type` (device-model
+  branching for UI, not a pass/fail gate), `ro.boot.warranty.sku` (a boolean "is this a UTM unit" check, unrelated),
+  `ro.boot.cid` (`hfe.java` — carrier-ID constant used elsewhere in GMS/partner config, never read anywhere near
+  a mismatch/unsupported string). **None of these feed any string-display decision; none are AVB/verified-boot/
+  rollback-index properties.**
+- The literal substring `rollback` appears **71 times**, all unrelated: Android `SQLite`/Room `ROLLBACK TRANSACTION`
+  statements, a GMS "Early Update Rollback" feature (an *account sign-in* UI flow retry mechanism, nothing to do
+  with firmware/dex rollback-index or AVB), and generic "task/activity state rollback" naming in the onboarding
+  orchestrator. No hit is `android.os.SystemProperties`-based AVB state, no hit touches `vbmeta`/`avb`/
+  `veritymode`/`verifiedbootstate` (those four exact tokens: **zero matches** in the whole decompile).
+- `getPackageInfo`/`getSigningCertificateHistory`/signature checks found: `SilentProvisioningProvider` checks the
+  **calling package's** signing certificate (an authorization gate for which app may silently request enterprise
+  provisioning — the opposite direction from "check this device's own signing/verification state"), plus ~20
+  ordinary `getPackageInfo(context.getPackageName(), ...)` version-code lookups (self version checks for feature
+  gating, e.g. GMS/Play-services version comparisons for Play-Services-dependent UI). **None reads AVB, verified-
+  boot state, or a rollback index; none determines whether to show an "unsupported software" style screen.**
+- `Xiaomi`/`miui` text appears 4 times total, all inside bundled **AndroidX CameraX** device-quirk workaround
+  lists (`"xiaomi".equalsIgnoreCase(Build.BRAND)` guards for known camera-hardware bugs on specific Xiaomi/Redmi
+  models) — standard upstream AndroidX code shipped inside this APK, with no relation to OOBE/setup validation.
+
+**Step 3 — does SetupWizard call out to another component for this check?**
+Checked every outgoing IPC surface in the decompile: `bindService`/`bindServiceAsUser` (all targets are
+SetupWizard's own internal services — `PartnerSetupService`, `ScreenOnClock`, `SetupNotificationService` — or
+GMS's `DynamiteLoader`), `ContentResolver.call` (all targets are Google's own `SuwBridge`/partner-config/overlay
+authorities — `getSuwSessionId`, `isGlifExpressiveEnabled`, `getSuwFaceEnabled`, etc. — none named anything
+version/mismatch/unsupported-related, none targeting a Xiaomi/MIUI authority), and `AndroidManifest.xml`'s
+component/intent-filter list (grepped for `provision`/`xiaomi`/`miui`/`mismatch`/`unsupported`/`sales`): every
+`provision`-named component is Google's own **managed-provisioning (enterprise MDM)** subsystem —
+`com.google.android.setupwizard.provision.{EnterpriseProvisioningWrapper,ShowProvisioningErrorActivity,
+CheckDeviceManagementActivity,SilentProvisioningProvider}`, actions like `com.android.setupwizard.START_PROVISIONING`
+— an entirely different meaning of "provision" (enterprise device-owner setup) with **zero textual or structural
+relation** to Xiaomi's `com.android.provision` package name. **No `xiaomi`/`miui` manifest component exists at
+all.** There is no discoverable call-out, by any IPC mechanism, from SetupWizard to Provision or to any other
+vendor-specific component for this specific check.
+
+**Verdict for SetupWizard.apk: (b) CONFIRMED ABSENT.** The exact screenshot strings do not exist anywhere in this
+APK (resources or code), the Xiaomi-owned resource IDs that hold them in Provision are never referenced here by
+any mechanism (symbolic, literal, or dynamic cross-package lookup), and no AVB/verified-boot/rollback-index/
+signature-state read exists anywhere in this package's 7,248 decompiled classes that is anywhere near a
+mismatch/unsupported-software decision. Combined with section 3's finding that Provision's own copy of this string
+is dead code with zero callers, **both of the two real packages that drive this device's International first-boot
+flow are now individually cleared** — Provision (dead resource, no caller) and SetupWizard (resource absent
+entirely, no caller, no call-out).
+
+**On naming a "next package":** the task asked, if absent here, to name precisely which other component
+SetupWizard calls out to for this check — but step 3 found **no such call-out to name**. SetupWizard's only
+outbound IPC targets are Google's own internal services/providers (listed above); none is Xiaomi/MIUI-owned, and
+grepping its manifest for any Xiaomi/MIUI/mismatch/unsupported/sales term returns nothing. Inventing a target
+package without that evidence would just be a guess, which the task asked not to do. The only remaining
+theoretical location for an equivalent check is **outside the APK/dex layer entirely** — a native bootloader/
+fastboot/EDL-level region-lock or anti-rollback check that would never appear in any jadx decompile — and section
+1's own earlier, repo-wide sweep of every native-binary string dump (`binstr_out/*.strings.txt`) already found no
+"VaultKeeper"-style checker binary anywhere in this project's current extracted inventory. That native-partition
+possibility is unchanged by today's work (not newly ruled out, and not newly implicated either) — it was already
+documented as the one gap in section 5, and remains so.
+
+**AVB-disable interaction, specifically for SetupWizard (task's priority question):** **unrelated**, for the same
+structural reason as Provision — not because AVB-disable happens to leave some gate closed, but because no gate
+exists: the condition that would display this screen is not present in SetupWizard's 7,248 decompiled classes in
+any form (dead string, dead resource ID, or live caller), so there is nothing for `--flags 3`'s AVB-disable, or
+this project's own re-signing-with-local-key plan, to interact with. Re-signing/patching system APKs with a local
+key does not add, remove, or touch any code in SetupWizard.apk (SetupWizard is a Google package this project's own
+rule keeps untouched — "Google apps: not touched" — so it is not even a re-sign target), and disabling AVB's
+verification chain does not change which lines of SetupWizard's or Provision's bytecode execute at first boot.
+
+## 7. Overall verdict (supersedes section 5)
+
+**(b) — CONFIRMED ABSENT**, now at the whole first-boot-flow level, not just for Provision alone.
+
+- `com.android.provision`: dead resource, zero callers (sections 2–4, unchanged).
+- `com.google.android.setupwizard`: resource/strings absent entirely, zero callers, zero call-out to Provision or
+  any other vendor component (section 6, this update).
+- AVB/verified-boot/rollback-index state: not read by either package in connection with this screen. This
+  project's planned `--flags 3` vbmeta (AVB disabled) and local-key re-signing of system APKs (Provision, and
+  whatever else is in scope — never SetupWizard, a Google package) are **demonstrably unrelated** to this specific
+  screen, based on actual decompiled evidence in both of the only two packages that run during this device's
+  International OOBE flow.
+- Residual, not-newly-opened gap (unchanged from section 5): a native, pre-Android bootloader/fastboot-level
+  region-lock/anti-rollback check, entirely outside any APK, cannot be ruled out by jadx decompilation by
+  definition — but this project's existing native-binary string-dump sweep already found no evidence of one, and
+  nothing checked today changes that. This residual risk is about cross-region flashing specifically (which this
+  project does not do); it was never about same-build re-signing + AVB-disable, which is the risk this update
+  resolves.

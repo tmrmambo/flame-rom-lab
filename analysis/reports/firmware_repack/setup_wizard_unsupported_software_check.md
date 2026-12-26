@@ -617,3 +617,152 @@ screen recording of the real boot, to settle the "was there a visible logo-flash
 directly. Until one of these exists, this repo's own code evidence — now traced to the exact call site and line
 number rather than inferred — says the found mechanism cannot be the whole explanation for the owner's specific
 account, without being able to say what the rest of the explanation is.
+
+## 11. Update 2026-12-26 (continued again): wider sweep — GMS package presence, SetupWizard's Dynamite usage traced concretely, Provision's full component inventory, and a broadened `action_list.json` keyword pass. Verdict unchanged: (c) INCONCLUSIVE, but the "third component" hypothesis is now substantively closed out rather than just re-asserted.
+
+Section 10 left the owner's "continuous, no visible reboot" account unreconciled with the one real mechanism this
+repo has found. This update was scoped specifically to widen the search past what sections 1–10 already checked —
+GMS/Play-Services package presence, SetupWizard's Dynamite-loader usage (traced concretely, not just noted),
+Provision's full activity/service/provider list (not just a targeted string search), and a broader
+`action_list.json` keyword pass. The re-ruled-out `SystemServerImpl.enforceVersionPolicy()`/`isLockRegion()`
+mechanism from sections 8–10 was **not** re-investigated here, per this task's own instruction.
+
+**Step 1 — is any GMS/Play Services package already pulled or decompiled in this repo?**
+Searched `analysis/action_list.json` (268 entries) for `pkg` values containing `gms`/`google`/`play`/`phonesky`, and
+cross-checked `analysis/ledger_merged.csv`/`analysis/net_apps.csv`/`analysis/PLAN_SIGNING.csv` (the broader,
+not-owner-decision-scoped inventories). **The real GMS core apps exist on this firmware and are tracked in this
+repo's data, but none of them are pulled or decompiled:**
+```
+A3-045  com.google.android.gms.supervision        /priv-app/FamilyLinkParentalControls/FamilyLinkParentalControls.apk
+A3-046  com.google.android.gms                     /priv-app/GmsCore/GmsCore.apk           (sharedUid com.google.uid.shared)
+A3-047  com.google.android.gms.policy_sidecar_aps  /priv-app/GmsCore/m/independent/AndroidPlatformServices.apk
+A3-049  com.google.android.partnersetup            /priv-app/GooglePartnerSetup/GooglePartnerSetup.apk
+A3-069  com.android.vending                        /priv-app/Phonesky/Phonesky.apk
+A4-033  com.google.android.gsf                     /priv-app/GoogleServicesFramework/GoogleServicesFramework.apk
+```
+All six are tagged `KEEP`/"GMS allowed by project" (`ledger_merged.csv`), consistent with this project's standing
+rule ("Google apps: not touched"). Confirmed absent from `apks_out/apk/` (no `GmsCore`/`Phonesky`/`GooglePartnerSetup`/
+`GoogleServicesFramework`/`FamilyLinkParentalControls` directory anywhere under the pulled-binary tree) and absent
+from `jadx_src/` as their own decompile targets (directory listing of `jadx_src/` has no `com.google.android.gms*`,
+`com.android.vending`, or `com.google.android.gsf`/`.partnersetup` folder). `action_list.json` itself doesn't even
+carry these six — it only lists five GMS-*targeting* RRO resource-overlay stub packages
+(`com.android.overlay.gmscontactprovider`/`.gmssettingprovider`/`.gmssettings`/`.gmstelecomm`/`.gmstelephony`),
+which overlay AOSP's own stub content/settings providers, not the real GMS apps themselves.
+
+**If this GMS hypothesis is to be checked properly, the specific package to queue next is `com.google.android.gms`
+(`GmsCore.apk`, `/product/priv-app/GmsCore/GmsCore.apk`)** — the only one of the six whose own code could plausibly
+implement a client-visible "device/software not supported" gate; secondary candidate `com.google.android.partnersetup`
+(`GooglePartnerSetup.apk`) given its literal first-boot/OEM-partner-customization role. Add
+`product|/priv-app/GmsCore/GmsCore.apk|com.google.android.gms` to `analysis/apks_list.txt` and run the CI
+`apks_job.sh`+`jadx_job.sh` pair (same path used for every other real pull in this project) before concluding
+anything further about a Google-originated screen.
+
+**Reason not to expect this to actually be the answer, found before pulling it:** Google's own known
+device-certification/compatibility messaging (Play Protect "device not certified", SafetyNet/Play-Integrity
+attestation failures) uses Google-branded phrasing — it does not say "Contact your sales agent for details." That
+exact phrase is retail/warranty-channel wording, and it is already confirmed, verbatim, to be **Xiaomi's own** dead
+`software_version_mismatch_summary` string in Provision's resource table (section 2) and to match the
+`version_mismatch` token already found in the native recovery UI (`librecovery_ui_ext.so`, section 8). This is
+suggestive, not proof GMS is uninvolved — but it means the specific screenshot text is independently anchored to a
+Xiaomi-authored string in two unrelated places (a dead APK resource and native recovery UI), which a GMS-side
+mechanism would have had to coincidentally reproduce.
+
+**Step 2 — SetupWizard's Dynamite-loader usage, traced concretely (not just flagged as present):**
+`jadx_src/com.google.android.setupwizard.withres/sources/defpackage/{dli,dth,dtc,dta,dsz,dti,dtj}.java` is the
+standard, shaded Play-Services-client-library "chimera"/Dynamite-loading code that any app using
+`GoogleApiClient`/Play-Services-client libraries statically bundles (boilerplate, not SetupWizard-specific logic).
+Traced what module it actually loads — **exactly one**, referenced by name over 20 times across these files:
+`"com.google.android.gms.googlecertificates"` (`defpackage/dth.java:234`, `:297`, `:413`; `defpackage/dli.java`
+throughout; `defpackage/dtc.java:14,17,20,23`), resolved via
+`context.createPackageContext("com.google.android.gms", 3).getClassLoader().loadClass("com.google.android.gms.chimera.container.DynamiteLoaderImpl")`
+(`dth.java:246`) against the content-provider authority `content://com.google.android.gms.chimera`
+(`defpackage/drm.java:8`; `dth.java:44,297`). **This module is `GoogleCertificatesImpl`/`IGoogleCertificatesApi`** —
+a signing-certificate verification helper used internally by the Play-Services client SDK to validate GMS's own
+certificates when the embedding app talks to Play Services. It is not a device/firmware/region compatibility check;
+no "unsupported"/"mismatch"/"compliance"/"compatibility" string or module id appears anywhere near it. The only
+other live (non-shaded) GMS reference found in SetupWizard's own code is
+`com/google/android/setupwizard/account/KidPostSetupWrapper.java:73`, which launches
+`com.google.android.gms`(`.supervision`)`.kids.KidSet...` — Family Link parental-control setup, unrelated.
+
+**Why a Dynamite-loaded check, if one existed, would not be visible in this static decompile at all — the
+architectural point this task asked to make concrete:** `DynamiteModule.load()`'s whole design is to resolve its
+*implementation* at runtime from GmsCore's own process via that `chimera` ContentProvider, and GmsCore itself can
+fetch newer module code pushed from Play Store over the network without ever touching the module-loading app's own
+dex. So even if some Dynamite-loadable module elsewhere in Google's ecosystem *does* implement a
+compatibility/certification gate, its trigger condition would live in server-delivered module bytecode that is
+never bundled into any firmware image — pulling and decompiling `GmsCore.apk` from this firmware would show, at
+best, the *local fallback* version of whatever modules ship with it, not necessarily whatever a live device
+actually ends up running after a Play Store sync. This is a genuine blind spot of static firmware analysis, not
+something more jadx time fixes. **What hints exist in the static code about what such a module might check: none.**
+The only module id referenced anywhere in SetupWizard's Dynamite-related code is `googlecertificates`; no
+`deviceinfo`/`compliance`/`compatibility`/`attestation`/`integrity`-named module id string was found anywhere in
+the 7,248-class decompile (re-confirmed by direct grep, not assumed from section 6's narrower pass).
+
+**Step 3 — Provision's full activity/service/provider/receiver list (not just a targeted string search):**
+Read the complete `<application>` block of `jadx_src/com.android.provision.withres/resources/AndroidManifest.xml`.
+Full inventory: **28 activities** (`DefaultActivity`, `LanguagePickerActivity`, `SubScreenActivity`,
+`PlaceHolderActivity`, `InputMethodActivity`, `SimCardDetectionActivity`, `MultiSimSettingsActivity`,
+`OtherSettingsActivity`, `NavigationModePickerActivity`, `RecentTaskStyleActivity`, `CarouselSettingActivity`,
+`LocationInformationActivity`, `CMTermsActivity`, `CongratulationActivity`, `InputMethodLicenseActivity`,
+`TermsActivity`, `LocalePickerActivity`, `GoogleAccountActivity`, `FingerprintActivity`, `CUTermsActivity`,
+`HomeSettingsActivity`, `BootVideoActivity`, `FontStyleActivity`, `SendUsageAndDiagnosticDataActvity`,
+`KindTipActivity`, `global.CheckWifiActivity`, `global.NoPairingActivity`, `global.HavePairingActivity`,
+`global.OemPostActivity`, `global.GlobalDefaultActivity`, `global.SplitAndReorganizedFlow` — 28 counting both
+top-level and `global.*` groups), **3 receivers** (`TimeReceiver`, `global.EnableDataReceiver`,
+`global.PartnerReceiver`), **1 provider** (`provider.ProvisionProvider`), **4 services**
+(`ProvisionAnimService`, `global.ProvisionBackIconService`, `StatusBarControllerService`, `CoverScreenService`).
+**None is a generic "error/block screen" activity parameterized by Intent-extra resource IDs.** Every one of the 28
+activities extends `BaseActivity`, whose own abstract contract (`BaseActivity.java:49-57`) is:
+```java
+protected abstract Fragment getFragment();
+protected abstract String getFragmentTag();
+protected abstract CharSequence getListDescCharSequence();
+protected abstract int getLogoDrawableId();
+protected abstract int getTitleStringId();
+```
+— each concrete subclass hardcodes its own literal `R.string`/`R.drawable` constant for these (e.g.
+`KindTipActivity.getTitleStringId()` returns the fixed `R.string.kind_tip_title`, checked directly as the closest
+name match to a generic "tip/message" screen). There is no override anywhere that reads a resource ID, title, or
+message out of `getIntent().getExtras()` — the pattern this task hypothesized (an external caller supplying resource
+IDs to a generic block-screen activity) does not exist in this package. The one dynamic cross-package resource
+lookup that does exist, `com.android.provision.utils.MinorControlUtils.getString(Context, String, String)`
+(`createPackageContext(str, 0).getResources().getIdentifier(str2, "string", str)`), is called only with the literal,
+hardcoded package `"com.miui.greenguard"` and resource name `"minors_mode_name"` — an unrelated minors/parental-
+control feature-detection helper, not parameterized by any caller to look up a different package/resource pair.
+**No indirect path to the mismatch strings exists anywhere in Provision's component surface.**
+
+**Step 4 — broadened `action_list.json` keyword pass (certification, compliance, compatibility, deviceinfo,
+attestation, keybox, sales, agent, warranty — beyond the region/cust/verify/check/lock/antirollback/device_info/
+vaultkeeper terms already checked in prior sessions):** programmatically scanned all 268 entries' `pkg`/`path`/`why`
+fields. Four incidental hits, all already explainable and unrelated:
+- `com.miui.misound` — "compat" matched inside unrelated AppCompat/theme-calculation text in its `why` field.
+- `com.miui.notes` — "agent" matched as a substring inside unrelated override-investigation prose.
+- `com.miui.qr` (`/app/DeviceInfoQR/DeviceInfoQR.apk`) — "deviceinfo" matched its own package path; this is a
+  device-info **QR-code display** utility for after-sales/retail counter use, confirmed no `INTERNET` permission
+  (`net: ""`), no plausible path to a boot-time check.
+- `com.tencent.soter.soterserver` — "attest" matched the already-documented TEE/biometric-attestation (Soter) note
+  from a prior `UNSURE` recheck, unrelated to software/version compatibility.
+**No new live candidate package name surfaced from this broader keyword set.**
+
+**Overall verdict: (c) INCONCLUSIVE — unchanged from section 10's bottom line, now with this task's specific
+broader-search items (GMS presence, Dynamite tracing, Provision's full component list, wider `action_list.json`
+keywords) substantively checked and closed out rather than left as open hypotheses:**
+- **(a) not reached.** No new live trigger was found with code evidence of its own in this update.
+- **(b) reached only narrowly, for the GMS question specifically.** If the owner wants to keep pursuing a
+  Google-originated-screen theory, the concrete next package to queue for a CI pull+decompile is
+  `com.google.android.gms` (`GmsCore.apk`, `/product/priv-app/GmsCore/GmsCore.apk`; secondarily
+  `com.google.android.partnersetup`, `GooglePartnerSetup.apk`) — named exactly, not guessed at the trigger itself.
+  But this comes with an explicit caveat found while investigating, not after: SetupWizard's only concrete
+  Dynamite/GMS-client usage is irrelevant (`googlecertificates` signature verification, Family Link supervision),
+  the exact screenshot wording is independently anchored to a Xiaomi string found in two unrelated places already,
+  and any real Dynamite-loaded compatibility check — if one exists at all — would be server-delivered module code
+  that a static firmware pull may not even contain.
+- **(c) remains the governing verdict for the task as a whole.** Cumulatively, across sections 1–11: Provision
+  (dead resource, now also a clean full component inventory), SetupWizard (resource absent, Dynamite usage traced
+  and found irrelevant), the one real live firmware mechanism (architecturally proven incapable of the
+  continuous/no-reboot shape owner described), the complete firmware-wide `mmscan.py` hit set, and now GMS-package
+  presence plus a materially broader `action_list.json` keyword sweep have all been checked. What would resolve
+  this is unchanged from section 10: real-device evidence spanning the actual event — `logcat -b all`/serial
+  capture from Zygote start through the block screen, `dumpsys activity`/`getprop ro.boot.bootreason` captured while
+  the screen is showing, the BCB/misc-partition content itself, or a screen recording of the real boot — none of
+  which exist in this repo today.

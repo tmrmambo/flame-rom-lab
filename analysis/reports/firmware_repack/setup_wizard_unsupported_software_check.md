@@ -466,3 +466,154 @@ independent native-recovery-UI screen reached through a `system_server`-triggere
 actual plan (same region, same build, local re-sign + AVB-disable only): **irrelevant, as long as the region/build
 is not changed** — confirmed now with the real trigger identified and its condition read directly from decompiled
 code, not inferred from absence.
+
+## 10. Update 2026-12-26 (continued again): boot-phase timing traced precisely — the contradiction is SHARPENED, not resolved. Verdict: (c) INCONCLUSIVE.
+
+Section 9's verdict was challenged on a specific, concrete ground: the owner's own real-device observation (both
+the original report and their own cross-region fastboot test) was that the device **fully booted to normal Android,
+reached actual Setup Wizard screens**, and the block appeared there/after — not as a visible reboot/logo-flash back
+into recovery. This update traces the exact boot-phase call chain and the exact reboot mechanics to check whether
+that is architecturally possible. It is not — but a second, live mechanism elsewhere was also not found, so the
+contradiction with the owner's specific account remains open.
+
+**Step 1 — exact call chain from `SystemServer.main()` down to `enforceVersionPolicy()`, quoted:**
+
+`SystemServerImpl`'s constructor (which calls `enforceVersionPolicy()`) is not invoked by any explicit `new
+SystemServerImpl()` in boot code — it runs as the side effect of a lazy static singleton. Traced the real chain,
+every link quoted directly from the decompile:
+
+1. `jadx_src/services/sources/com/android/server/SystemServerStub.java:16`:
+   `private static final SystemServerStub sInstance = (SystemServerStub) MiuiStubUtil.getInstance(SystemServerStub.class);`
+   — a static field, initialized the first time the JVM loads/actively uses the `SystemServerStub` class. This is
+   MIUI's "stub registry" indirection pattern: the AOSP-side `SystemServerStub` class is a no-op base; MIUI's real
+   implementation (`SystemServerImpl`) is registered against it via `com.miui.base.MiuiStubRegistry`/
+   `ServiceManifestCollector` (`map.put("com.android.server.SystemServerStub", new SystemServerImpl.Provider())`,
+   confirmed earlier in section 8) and resolved through `MiuiStubUtil.getInstance()`.
+2. `jadx_src/miui-services/sources/com/android/server/SystemServerImpl.java:79-94` — the `Provider` class: `
+   provideSingleton()` returns `SINGLETON.INSTANCE`, and `SINGLETON.INSTANCE = new SystemServerImpl();` is itself a
+   static field of a nested class, so the real `new SystemServerImpl()` (and therefore the constructor's
+   `enforceVersionPolicy()` call) fires at the exact moment `SystemServerStub`'s class initializer runs — i.e. the
+   first active reference to `SystemServerStub.get()` anywhere in the process.
+3. **That first reference is in `jadx_src/services/sources/com/android/server/MiuiServicesRouter.java:53-56`:**
+   ```java
+   public static void init() {
+       collectManifests();       // registers the stub providers, incl. SystemServerStub -> SystemServerImpl.Provider
+       SuperModuleStubHead.get();
+       SystemServerStub.get();   // <- first live reference; triggers SystemServerImpl() construction here
+       AccountManagerServiceStub.getInstance();
+       ... (20+ more stub pre-warms)
+   }
+   ```
+4. **And `MiuiServicesRouter.init()` is the literal first statement of `SystemServer.main()`**, quoted from
+   `jadx_src/services/sources/com/android/server/SystemServer.java:902-908`:
+   ```java
+   public static void main(String[] strArr) {
+       MiuiServicesRouter.init();                                  // <- enforceVersionPolicy() fires inside here
+       SystemServerStub.get().markSystemRun(ZygoteInit.BOOT_START_TIME);
+       BootKeeperStub.getInstance().beforeBoot();
+       MiuiBpfServiceStub.getInstance().start();
+       new SystemServer().run();                                   // <- startBootstrapServices()/startCoreServices()/
+                                                                     //    startOtherServices() are ALL inside this call,
+                                                                     //    which hasn't even started yet above
+   }
+   ```
+
+**This is the earliest possible point in `system_server`'s entire userspace lifetime.** `new SystemServer()` (the
+object whose `.run()` method contains every boot-phase method the task asked about) is not even constructed until
+*after* `enforceVersionPolicy()` has already run. Concretely, inside `run()` itself (`SystemServer.java:947`):
+`SystemServiceManager` isn't created until line 1004 (`this.mSystemServiceManager = new SystemServiceManager(...)`);
+`startBootstrapServices()` isn't called until line 1044, and *inside* that method `ActivityManagerService` starts at
+line 1214 (`ActivityManagerService.Lifecycle.startService(...)`) and `PackageManagerService.main()` at line 1277;
+`startCoreServices()` is line 1046's sibling call, further down still. `SystemService.PHASE_ACTIVITY_MANAGER_READY`
+(550) and `SystemService.PHASE_BOOT_COMPLETED` (1000) — both defined in `SystemService.java:23-24` — are boot-phase
+*ordinals* fired even later than that, well inside `startOtherServices()`. **All of it is downstream of, and has no
+causal path back before, the `MiuiServicesRouter.init()` call that already ran `enforceVersionPolicy()` three lines
+into `main()`.** There is no Activity, no Window, no Zygote-spawned app process, no `PackageManagerService`, no
+`ActivityManagerService` — nothing UI-capable of any kind — running at the point this check fires. It is therefore
+**architecturally impossible**, as this code is written, for `enforceVersionPolicy()` to run after Setup Wizard (or
+any other app UI) is already visible. This fully confirms the original write-up's architectural claim in section 8,
+with the exact line-by-line evidence that claim lacked before.
+
+**Step 2 — is `rebootIntoRecovery()` delayed, flagged, or conditional on anything happening first? Re-examined, quoted in full (same as section 8, re-verified line-by-line for this specific question):**
+```java
+private static void rebootIntoRecovery() {
+    BcbUtil.setupBcb("--show_version_mismatch\n");
+    SystemProperties.set("sys.powerctl", "reboot,recovery");
+}
+```
+Two statements, no `Handler`, no `postDelayed`, no persisted flag/SharedPreferences write, no listener, no
+condition on any later event. `BcbUtil.setupBcb()` → `setupOrClearBcb(true, str)`
+(`jadx_src/miui-services/sources/com/android/server/BcbUtil.java:46-97`) sets `ctl.start=setup-bcb` (an init.rc
+one-shot service that wires up the `uncrypt` local socket), then retries connecting to that local socket up to 30
+times with a 1-second sleep between attempts (`connectService()`, lines 23-44) — a bounded wait *only* on a local
+IPC handshake with a daemon this same boot already started, nothing UI-related, no dependency on Setup
+Wizard/any app. As soon as that handshake succeeds (near-instant in practice, since `uncrypt` is a tiny always-on
+daemon) the BCB command is written and the function returns to `enforceVersionPolicy()`, which then immediately
+calls `SystemProperties.set("sys.powerctl", "reboot,recovery")` — a property `init` acts on synchronously, rebooting
+the device within roughly a second. **No delay-until-later-UI mechanism exists anywhere in this path.** The "boot
+into Setup Wizard first, then later reboot to recovery" shape hypothesized as a possible reconciliation in this
+task's framing (a) does **not** match the real code at all.
+
+**Step 3 — alternative/second mechanism, re-checked:** repeated the firmware-wide `ci/mmscan.py` sweep's result set
+(`mmscan_out/hits.tsv`, 132 raw hit rows across all 1,641 dex/so zip members + 10,685 plain files) end-to-end for
+this specific question, not just the three narrow patterns already quoted in section 8. Every `lock_region`/
+`show_version_mismatch`/`WATU` hit is accounted for: `miui-framework.jar` (two unrelated `support_face_unlock_region_*`
+device-feature strings — face-unlock region allow-lists, not this screen), `miui-services.jar` (the real mechanism,
+unchanged), `Provision.apk` (the dead resource, unchanged), `system/bin/init` + `com.android.virt.apex` (both just
+carry the literal flag string `--show_version_mismatch` because `init`'s own BCB/command-line parser needs to
+recognize it when recovery re-execs with that argument — this is the **consumer** side of the same BCB mechanism
+inside recovery/init, not a second, independent trigger), and a `smcinvoke_dlkm.ko` kernel-module hit on
+`region_lock` that is an unrelated TrustZone/QSEE memory-region locking primitive (`smcinvoke_map_mem_region_locked`),
+nothing to do with device/firmware region. **No third live location exists in this repo's firmware-wide inventory.**
+Also re-confirmed `com.google.android.setupwizard`'s existing with-resources decompile (section 6) contains no
+`ro.miui.customized.region`/`ro.boot.lock_region`/`lock_region` read anywhere, and no outgoing Binder/ContentProvider
+call to any Xiaomi-named authority — unchanged from section 6, now cross-checked against this exact task's framing
+too (a ContentProvider/Binder call *during* the wizard flow specifically). **No second mechanism was found.**
+
+**Acknowledged gap, stated precisely rather than assumed away:** the task's framing refers to an actual screenshot of
+the block screen "already in this repo's conversation history." No image file exists anywhere in this workspace for
+this session to inspect (checked: no `.png`/`.jpg`/screenshot-named file under `analysis/` or elsewhere in the repo
+tree). Whether the real screen the owner saw visually resembles recovery's typical themed UI or a plain
+Activity-style screen **cannot be verified from this repo's files** — this is a genuine evidentiary gap, not
+something the code trace above can settle either way.
+
+**Step 4 — `ro.boot.*` property timing:** confirmed irrelevant to the bottleneck, exactly as the task anticipated.
+`ro.boot.lock_region` and other `ro.boot.*` properties are populated from the bootloader/kernel command line before
+`init` even starts the `zygote`/`system_server` chain, so they are already readable at the moment
+`enforceVersionPolicy()` runs — which, per Step 1, is already the earliest point of `system_server`'s own lifetime.
+Property availability was never the constraint; call-site timing (Step 1) is, and it points at the very start.
+
+**Verdict: (c) — genuinely INCONCLUSIVE, but sharpened rather than left where section 9 left it.**
+Two things are now certain, not inferred: (1) the one real, live mechanism found in this repo
+(`SystemServerImpl.enforceVersionPolicy()`/`isLockRegion()` → `rebootIntoRecovery()`) is architecturally incapable of
+producing a Setup-Wizard-hosted screen — it fires before `SystemServiceManager`, `ActivityManagerService`,
+`PackageManagerService`, or `WindowManagerService` even exist, and its reboot-to-recovery is unconditional and
+synchronous with no delay/flag/later-condition mechanism of any kind; (2) a repeated, now more exhaustive
+firmware-wide and per-package sweep (every `mmscan.py` hit row individually accounted for, plus SetupWizard's
+decompile re-checked against this task's specific IPC-during-wizard-flow hypothesis) finds **no second, independent
+mechanism** anywhere in this repo's inventory that could produce a Setup-Wizard-hosted version of this screen. These
+two findings together do not cancel out to a clean reconciliation — they leave the owner's specific "reached Setup
+Wizard, screen appeared there/after, no visible reboot/logo-flash" account unexplained by anything in this repo's
+code. The two candidate resolutions, neither provable from static analysis alone:
+- **Perceptual:** the owner's boot, in reality, *did* go blank-screen → bootloader logo → recovery exactly as
+  sections 8-9's mechanism predicts, but this was not consciously registered as a discrete reboot (e.g. if MIUI's
+  recovery UI shares enough of the same boot-logo/splash visual treatment as normal boot that the transition looked
+  continuous, or if the whole cycle was fast enough to read as "it just kept going"). Plausible, not verifiable here.
+- **A genuinely separate mechanism**, most likely entirely outside what jadx can show — e.g. inside
+  SetupWizard/GMS's own dynamically-loaded/R8-shrunk modules (jadx already reported 40 method-level decompile
+  errors in `com.google.android.setupwizard`'s AndroxX/GMS-internal code, an acknowledged partial-coverage gap from
+  section 6) or a native, pre-Android bootloader/EDL-level check (the same residual gap flagged since section 5,
+  still neither newly ruled in nor out). Also plausible, also not verifiable here.
+
+**What would resolve this definitively:** real-device evidence from the actual cross-flash event, none of which
+exists in this repo today: (a) `getprop ro.boot.bootreason` read at the moment the block screen is showing — the
+coded path predicts `reboot,recovery`; a different value would prove this mechanism did *not* fire and something
+else did; (b) the BCB/misc-partition content itself (`--show_version_mismatch` if this path fired, something else or
+empty if it didn't); (c) a full `logcat -b all` (or serial/UART capture, since `adb` may not be available yet at that
+boot stage) spanning from Zygote start through the block screen, which would show (or conspicuously not show) the
+exact `Slog.e(TAG, "WATU region can't run Other build; reboot into recovery!!!")` line and whether a PID/boot-count
+discontinuity (i.e. an actual reboot) occurs between the "reached Setup Wizard" moment and the block screen; (d) a
+screen recording of the real boot, to settle the "was there a visible logo-flash the owner didn't register" question
+directly. Until one of these exists, this repo's own code evidence — now traced to the exact call site and line
+number rather than inferred — says the found mechanism cannot be the whole explanation for the owner's specific
+account, without being able to say what the rest of the explanation is.

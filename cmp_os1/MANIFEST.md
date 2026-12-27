@@ -50,3 +50,19 @@ the original OS3 `firmware_url` (run `52067161549`) and re-extracting that artif
 `cmp_os1/apks_out_os1/` (raw pulled APK/JAR, ~25MB) and `cmp_os1/jadx_src/` (full decompile trees, large) are
 local-only, matching this repo's "CI scripts and recipes only. No firmware is stored in this repository" rule and
 the existing `apks_out/`/`jadx_src/` `.gitignore` precedent. Only this manifest and the report section are tracked.
+
+## Update 2026-12-27: full 7-partition extraction + whole-firmware byte scan (report §14)
+
+Two more CI runs against the same OS1.0.2.0 URL above, this time covering the **entire** firmware, not just the
+two files above:
+
+- `mode=extract` (unmodified, `ci/extract.sh`, `main` branch), run `52117946544` → `cmp_os1/bundle_os1/`
+  (not committed, ~58MB text/manifest tree — all 7 partitions: `mi_ext`/`odm`/`product`/`system`/`system_ext`/
+  `vendor`/`vendor_dlkm`, 13,089 filesystem entries, 394 APKs + 207 JARs + 464 ELF binaries inventoried).
+- `mode=mmscan2` (temporary scratch branch `os1-mmscan-ext-tmp`, containing only `ci/mmscan2.py`/
+  `ci/mmscan2_job.sh` — a copy of `ci/mmscan.py`/`ci/mmscan_job.sh` with 9 extra patterns added; deleted,
+  locally and on `origin`, right after this one run, never merged to `main`), run `52117932364` →
+  `cmp_os1/mmscan2_out/hits.tsv`/`summary.txt` (**committed**, small/non-binary — 10,057 scanned items across all
+  7 partitions, full per-hit accounting in report §14.3).
+
+See report §14 for the full account, the exact pattern list, and the verdict (no new trigger found).

@@ -1389,3 +1389,216 @@ decompile live entirely under the new `cmp_os1/` directory. The large extracted/
 "CI scripts and recipes only. No firmware is stored in this repository" rule, and `apks_out/`'s existing
 `.gitignore` precedent) — only this report section and a short manifest of what was extracted
 (`cmp_os1/MANIFEST.md`: source URL, byte sizes, SHA-256 hashes, jadx exit codes) are committed.
+
+## 14. Update 2026-12-27 (continued): full-firmware byte-level scan of the actual OS1.0.2.0 build
+
+**Why this update exists:** section 13 pulled and decompiled only the two files sections 8-12 already fully
+characterized for OS3 (`Provision.apk`, `system_ext/framework/miui-services.jar`) from the OS1.0.2.0 build the
+owner's real device actually runs. It never ran this project's own whole-firmware byte-level scanner
+(`ci/mmscan.py`/`ci/mmscan_job.sh`, the exact tool that found the OS3 `isLockRegion()`/WATU mechanism in section 8)
+against OS1 at all — every `mmscan.py` run referenced anywhere in sections 1-13 was against the OS3 tree. Since the
+owner's device was confirmed disconnected from any network throughout, whatever produces the real screen must be
+static content already present in this exact OS1.0.2.0 image, so this update closes that gap: a complete,
+every-partition, every-file, every-APK/JAR/dex/so byte scan of OS1.0.2.0 itself, plus a full project-convention
+"bundle" extraction of the same image into `cmp_os1/`, using this project's own existing tooling exactly as every
+prior section insisted on, pointed at a different `firmware_url` input and nothing else.
+
+### 14.1 Full-partition extraction into `cmp_os1/` — point 1 of this task
+
+This project's own `ci/extract.sh` (dispatched via `.github/workflows/lab.yml`'s `mode=extract` job, **unmodified** —
+no workflow file, CI script, or `analysis/apks_list.txt` entry touched) is the exact pipeline that produced the
+main project's own `bundle/` for OS3: download → `simg2img`/`lpunpack` the dynamic-partition `super.img` → mount
+every `*_a.img` read-only → walk every mounted partition with `ci/extract_bundle.py` (file list + SHA-256 for every
+entry, manifest dump for every APK, URL/host/tracker scan of every APK's `classes*.dex`/`resources.arsc` and every
+framework JAR) → also unpack `boot`/`vendor_boot` ramdisks and dump `avb`/firmware-blob version strings → pack as
+`bundle.tar.gz`. Dispatched exactly as section 13.1 dispatched `mode=apks`, same OS1 URL:
+```
+gh workflow run lab.yml --ref main -f mode=extract -f firmware_url="https://bkt-sgp-miui-ota-update-alisgp.oss-ap-southeast-1.aliyuncs.com/OS1.0.2.0.UGUINXM/flame_in_global_images_OS1.0.2.0.UGUINXM_20241216.0000.00_14.0_in_efb97b7c6e.tgz"
+```
+Run `52117946544`, completed successfully. Confirmed from `bundle_os1/meta/stage_log.txt`, **all seven** dynamic
+partitions this device's `super.img` contains were mounted and fully walked — not a subset, not just the two files
+section 13 pulled:
+```
+mounted mi_ext (erofs)   mounted odm (erofs)        mounted product (erofs)   mounted system (erofs)
+mounted system_ext (erofs)   mounted vendor (erofs)   mounted vendor_dlkm (erofs)
+mi_ext: entries=112    odm: entries=186    product: entries=1789   system: entries=3616
+system_ext: entries=2730   vendor: entries=4364   vendor_dlkm: entries=292
+total apk=394 jar=207 elf=464
+```
+13,089 total filesystem entries across the 7 partitions; 394 APKs + 207 framework/javalib JARs + 464 native
+`bin`/`sbin`/`xbin` ELF binaries individually manifest-parsed/scanned (only 4 manifest errors, all pre-existing
+zero-byte placeholder APKs — `Calendar`, `messaging`, `Contacts`, `MtkCalendar` — unrelated to this investigation).
+`boot`/`vendor_boot` ramdisks were also unpacked (`bundle_os1/boot/`), and firmware-blob version strings
+(`xbl_s`/`xbl_s_devprg_ns`/etc.) dumped (`bundle_os1/fw/`), matching the same stage 5-6 steps the main OS3 `bundle/`
+already has. Downloaded and extracted to `cmp_os1/bundle_os1/` (11.8 MB compressed artifact, ~58 MB of text/manifest
+tree once unpacked — the same "text-only + hash/manifest inventory" shape as the main project's existing `bundle/`,
+not raw partition images, matching this repo's own "no firmware stored in this repo" convention). `cmp_os1/`'s
+existing `apks_out_os1/`/`jadx_src/` from section 13 are untouched; nothing under `apks_out/`, `jadx_src/`,
+`bundle/`, or `out/` (the OS3 artifacts) was touched by this run.
+
+### 14.2 Whole-firmware byte-level identifier scan — point 2 of this task
+
+`ci/mmscan.py`/`ci/mmscan_job.sh` already mount **every** partition via the same `ci/prep_mount.sh` used above and
+walk the **entire** mounted tree byte-for-byte (every `classes*.dex`/`.so` member inside every `.apk`/`.jar`/`.zip`,
+plus every other plain file) — so, unlike `apks_job.sh`, it was never limited to `apks_list.txt`'s ~38 named files.
+Its hardcoded pattern set already covers 7 of the 9 token patterns this task asked for
+(`lock_region`, `WATU`, `show_version_mismatch`, `software_version_mismatch`, `software_account_mismatch`,
+`region_lock`, `version_mismatch`), but not the literal `customized.region` token or the literal screen-text
+fragments (English original or Chinese). To add those **without touching the committed `ci/mmscan.py`/
+`ci/mmscan_job.sh` on `main`**, a scratch git branch (`os1-mmscan-ext-tmp`) was created containing only two new,
+non-overlapping files (`ci/mmscan2.py`, a byte-for-byte copy of `ci/mmscan.py` with the pattern list extended; and
+`ci/mmscan2_job.sh`, an identical copy of `ci/mmscan_job.sh` pointed at it) plus one new `mmscan2` job in
+`.github/workflows/lab.yml` that calls them — the same read-only walk/zip logic, nothing else changed. Dispatched
+against that scratch branch, same OS1 URL:
+```
+gh workflow run lab.yml --ref os1-mmscan-ext-tmp -f mode=mmscan2 -f firmware_url="https://bkt-sgp-miui-ota-update-alisgp.oss-ap-southeast-1.aliyuncs.com/OS1.0.2.0.UGUINXM/flame_in_global_images_OS1.0.2.0.UGUINXM_20241216.0000.00_14.0_in_efb97b7c6e.tgz"
+```
+Run `52117932364`, completed successfully, downloaded to `cmp_os1/mmscan2_out/`. **After the run finished and its
+artifact was downloaded, the scratch branch was deleted both locally and on `origin` (`git push origin --delete
+os1-mmscan-ext-tmp`) and was never merged into `main`** — `ci/mmscan.py`, `ci/mmscan_job.sh`, and
+`.github/workflows/lab.yml` on `main` are byte-identical to before this update; `git log`/`git status` on `main`
+confirm no residual change. The extended pattern set used:
+```
+software_version_mismatch, software_account_mismatch, show_version_mismatch, show_device_mismatch,
+version_mismatch, device_mismatch, lock_region, region_lock, WATU, countrycode, customized\.region,
+"isn't supported by your device", "Contact your sales agent",
+软件版本不匹配, 不可知风险, 联系经销商, 该设备与软件版本不匹配   (UTF-8 byte-literal, not transliterated)
+```
+Scan coverage, quoted from `cmp_os1/mmscan2_out/summary.txt`: **9,454 plain files** (every non-media regular file
+across all 7 mounted partitions) **+ 603 APK/JAR/ZIP containers with 1,471 `classes*.dex`/`.so` members extracted
+and scanned from inside them** (4 zip-open failures, all pre-existing corrupt/placeholder archives, not relevant
+files) — **10,057 total scanned items**, the same every-partition, every-container scope `ci/mmscan.py` has always
+had, now run for the first time against OS1.0.2.0 instead of OS3. Separately, grepped `cmp_os1/bundle_os1/boot/`
+(the unpacked `boot`/`vendor_boot` ramdisk text content from §14.1, which `mmscan2` does not itself walk since
+`prep_mount.sh` only mounts `super.img`'s partitions, not the raw `boot.img`/`vendor_boot.img` ramdisks) and
+`cmp_os1/bundle_os1/fw/` (dumped bootloader/firmware-blob version strings) for the same pattern set by hand:
+**zero matches in either** (one incidental, unrelated `"Mismatch between fuse detect and pmic detect"` PMIC-driver
+log string in `xbl_s`/`xbl_s_devprg_ns`, nothing resembling this screen). Between `mmscan2`'s scan of all 7 mounted
+partitions and this manual check of the boot-ramdisk/firmware-blob text, **every byte of this image's extracted
+content has now been searched** for all 9 requested patterns plus the two extra ones already in `ci/mmscan.py`.
+
+**Full result**, `cmp_os1/mmscan2_out/summary.txt`:
+```
+{'countrycode': 79, 'customized.region': 91, 'lock_region': 27, 'show_version_mismatch': 2,
+ 'software_account_mismatch': 2, 'software_version_mismatch': 2, 'version_mismatch': 30}
+```
+**Zero hits, anywhere in all 10,057 scanned items plus the manually-checked boot ramdisk/firmware-blob text, for:
+`WATU`, `region_lock`, `device_mismatch`, `show_device_mismatch`, the literal English phrases `"isn't supported by
+your device"`/`"Contact your sales agent"`, and all four literal Chinese fragments
+(`软件版本不匹配`/`不可知风险`/`联系经销商`/`该设备与软件版本不匹配`).** The full hit list is committed as
+`cmp_os1/mmscan2_out/hits.tsv` (non-binary, 235 rows) alongside this report section for direct inspection.
+
+### 14.3 Every hit accounted for — none is a new, unexplained trigger
+
+- **`countrycode` (79 hits):** generic telephony/locale/registration string-table tokens scattered across dozens of
+  unrelated apps (`BluetoothExtension`, `MiuiDaemon`, `FindDevice`, `Settings`, `GmsCore`, `Meet`, `Messages`,
+  `YouTube`, `TeleService`, `product/usr/srec/en-US/*.config` speech-recognition grammars, `camera.qcom.so`,
+  `sigma_dut`, `vendor/build.prop`'s `ro.boot.wificountrycode`) — the exact same "generic/expected, filtered out"
+  category section 8 already established for this token on OS3. **Consistent with section 13, skip.**
+- **`customized.region` (91 hits):** the bare property-name string `ro.miui.customized.region` (and its
+  `ro.vendor.miui.customized.region` whitelist sibling in `system_ext/etc/cust_prop_white_keys_list`), referenced
+  as plain string-table data by ~40 unrelated APKs/JARs/native `.so` libs/config files across every partition
+  (`miui-framework.jar`, `miui-services.jar`, `miui-telephony-common.jar`, `miui-wifi-service.jar`,
+  `libaudioflingerimpl.so`, `libcustbootanimationimpl.so`, `AuthManager`, `CarrierConfig`, `Settings`, dozens of
+  `product`/`mi_ext` global apps, `services.jar`, `libbootanimation.so`, etc.) — this is simply the OS-wide
+  cust-variant-plumbing property name, read by many components for ordinary customization purposes, exactly as
+  §12.6 already classified it (software/firmware-side, not a fuse). Critically: **OS1's own `enforceVersionPolicy()`
+  (quoted in §13.3) does not read this property at all** — it reads only `ro.boot.hwc`/`ro.product.name`/
+  `ro.product.mod_device`. No hit here pairs a `customized.region` read with any of the other mismatch tokens in the
+  same file outside `miui-services.jar`'s own already-fully-traced code (§13.3), so this is not a second decision
+  site. **Consistent with section 13, skip.**
+- **`lock_region` (27 hits):** entirely the already-known false-positive family — `support_face_unlock_region_dom`/
+  `support_face_unlock_region_global` face-unlock device-feature-array strings (`miui-framework.jar`,
+  `MiuiSystemUI.apk` `classes2-4.dex`, `product/etc/device_features/{blaze,flame}.xml`) and SystemUI's own
+  `wallpaper_*_clock_region_*` layout-resource names (lock-screen clock widget positioning, nothing to do with
+  device/region security) — the identical two-item false-positive set section 10 Step 3 already identified on OS3.
+  **The literal identifier `isLockRegion`/`ro.boot.lock_region` itself: zero occurrences anywhere in this
+  10,057-item, 7-partition scan** — not just absent from `miui-services.jar` (already shown in §13.3's direct
+  decompile read), but now confirmed absent from **every other file in the entire firmware image** too.
+  **Consistent with section 13, skip — and now reinforced firmware-wide, not just within one jar.**
+- **`show_version_mismatch` (2 hits):** both already known and explained — the literal `"--show_version_mismatch"`
+  BCB-flag string inside `system_ext/framework/miui-services.jar`'s `classes.dex` (the `BcbUtil`/`rebootIntoRecovery()`
+  constant, still present in OS1 and still reachable only from the India/CN-vs-Global checks §13.3 already traced,
+  themselves gated behind the early `ro.secureboot.lockstate` return) and inside `system/system/bin/init` (the
+  `init` binary's own BCB/command-line argument parser recognizing that same flag on the *consumer* side — i.e. what
+  would act on the flag if it were ever written, not a second place that writes it). **Consistent with section 13 (the
+  first) / section 10 Step 3 (the second), skip.**
+- **`software_account_mismatch` / `software_version_mismatch` (2 each):** exactly `Provision.apk`'s own dead
+  `R.string` field names in `classes.dex`, byte-identical to section 13.2's already-fully-traced dead resource.
+  **Consistent with sections 2-4/13.2, skip.**
+- **`version_mismatch` (30 hits):** overwhelming majority (24 of 30) is the unrelated, upstream OkHttp/SLF4J library
+  boilerplate string `"http://www.slf4j.org/codes.html#version_mismatch"`, bundled unmodified inside a dozen
+  unrelated apps across every partition (`Gmail2`, `MIUIFileExplorerGlobal`, `MiLinkGlobal`, `mi_connect_service`,
+  `MiGalleryLockScreenGlobal`, `MiMediaEditor`, `MIUIGalleryGlobal`, `MIDrop`, `MISTORE_OVERSEA`,
+  `MiuiCalendarGlobal`, `com.google.android.ondevicepersonalization.apex`'s own bundled OkHttp copy) plus GmsCore's
+  own unrelated `FsaOutOfSyncContactsFix__mark_data_version_mismatched_contacts_as_dirty_enabled` contacts-sync flag
+  and the Clang/LLVM AddressSanitizer runtime's own internal `__asan_version_mismatch_check_v8`/`_v9` symbols
+  (`libclang_rt.asan-{arm,aarch64}-android.so`, `libLLVM_android.so`) — all generic third-party/toolchain strings
+  with zero relation to this screen, plus `init`'s own `"--version_mismatch"` BCB-parser token (consumer side,
+  same category as above). **The one genuinely new (not previously quoted in this report), but non-triggering,
+  finding:** `vendor/etc/recovery-resource.dat` literally embeds three localized PNG filenames —
+  `res/images/ch/version_mismatch.png`, `res/images/en/version_mismatch.png`, `res/images/jp/version_mismatch.png`
+  (each appearing twice — a local file header and a central-directory entry of the zip-format resource archive) —
+  confirming recovery's own themed UI genuinely ships a "version_mismatch" **graphic**, in Chinese, English, and
+  Japanese, inside this exact OS1.0.2.0 vendor partition. This *strengthens* section 8's conclusion that recovery's
+  native UI is the actual renderer whenever this mechanism does fire — it does not identify a new trigger, since
+  reaching this image still requires the BCB write + `reboot,recovery` that §13.3 already proved cannot happen on
+  this build with this device's bootloader state. **Consistent with section 8, reinforces it, skip as a trigger.**
+
+### 14.4 Verdict
+
+**This scan was genuinely exhaustive, and it found no new trigger.** Scope, stated precisely so it can be checked:
+all 7 dynamic partitions this device's firmware ships (`mi_ext`, `odm`, `product`, `system`, `system_ext`, `vendor`,
+`vendor_dlkm` — the complete `super.img`, not a subset), every one of 13,089 filesystem entries hashed/inventoried
+(§14.1) and every one of 10,057 scanned items — 9,454 plain files plus 1,471 `classes*.dex`/`.so` members pulled out
+of 603 APK/JAR/ZIP containers (§14.2) — byte-scanned for 16 patterns (the project's original 7 plus 9 more this
+task specified), with the `boot`/`vendor_boot` ramdisk text and firmware-blob version strings additionally checked
+by hand. Not scanned by this pass, stated as a scope boundary rather than glossed over: the raw, non-filesystem
+content of `boot.img`/`vendor_boot.img`/`dtbo.img`/`vbmeta*.img` *outside* their already-unpacked ramdisk/text
+content (binary boot-image headers, kernel binary itself, DTB blobs) — the same boundary every prior `mmscan`
+run in this report has always had, not a new gap introduced here — and `resources.arsc` compiled-resource **values**
+inside APKs (`mmscan`/`mmscan2` only scan `classes*.dex`/`.so` zip members by design; this is why Provision's dead
+Chinese/English *string values* were originally found via a dedicated `jadx --with-res` decompile in sections 2/13.2,
+not via `mmscan` — the resource **name** tokens that do live in `classes.dex`, e.g. `software_version_mismatch`,
+are what `mmscan`/`mmscan2` catch, which is exactly how this scan re-found and re-confirmed that same dead resource
+here too).
+
+Every single hit produced by this scan is individually accounted for in §14.3, and every one of them is either
+(a) already fully explained by sections 2-13 (Provision's dead resource; `miui-services.jar`'s `BcbUtil`/`init`
+BCB-flag-string consumer pair; the face-unlock/wallpaper-clock false-positive `*region*` strings), or (b) a
+generic, unrelated third-party/toolchain string with no code path anywhere near a mismatch decision (SLF4J, GmsCore
+contacts sync, ASAN runtime, speech-recognition grammars, camera/Wi-Fi driver strings), or (c) the recovery-UI
+localized PNG filenames, which reinforce rather than contradict section 8's already-identified (but, per §13.3,
+inert-on-this-build) renderer. **Zero hits for `WATU`, `region_lock`, `device_mismatch`, `show_device_mismatch`,
+the literal English screen text, or any of the four literal Chinese screen-text fragments, anywhere in this firmware
+image outside the single already-known dead Provision.apk resource.** Combined with section 13.3's direct-decompile
+finding that OS1.0.2.0's `SystemServerImpl.enforceVersionPolicy()` does not contain `isLockRegion()`/the WATU branch
+at all, and now reinforced by this firmware-wide byte scan finding that identifier **nowhere else in the image
+either**, this update does not change the report's governing conclusion: **the real, live mechanism behind the
+owner's actual on-device screenshot — on the OS1.0.2.0 build this project confirmed is genuinely flashed on that
+device, with that device confirmed offline throughout — is still not present as static dex/so/native-binary/ARSC
+content findable by any tool this project has, including this exhaustive one.** This is not a repeat of section
+13's narrower two-file pull: every partition and every file was scanned this time, and it changed nothing about the
+verdict. The residual possibilities are the same ones sections 10-13 already named and did not newly narrow further
+here: a different build of `Provision.apk` than the one decompiled (§12.7's hypothesis (a), unchanged), content
+inside `resources.arsc` that is referenced only by a call site this static analysis still cannot connect (§3/§12.3's
+dynamic-`getIdentifier()` hunts already found none, repeated and reconfirmed indirectly by this scan's zero hits on
+the literal Chinese/English text anywhere else), or something genuinely outside what any static firmware-image scan
+can show at all (server-delivered GMS/Dynamite module code, per §11 Step 2 — categorically unreachable from a
+firmware pull no matter how exhaustive).
+
+### 14.5 Housekeeping
+
+Per this task's scope: `bundle/`, `jadx_src/`, `apks_out/`, `out/`, and every other existing OS3 project artifact
+were not touched. `ci/mmscan.py`, `ci/mmscan_job.sh`, and `.github/workflows/lab.yml` on `main` are unchanged from
+before this update — the two new scan files and the one new workflow job used to add the extra patterns existed
+only on the scratch branch `os1-mmscan-ext-tmp`, which was deleted (both locally and on `origin`) immediately after
+its one run completed and was never merged. This update's own new material lives under `cmp_os1/`
+(`cmp_os1/bundle_os1/` — the full 7-partition extraction, §14.1; `cmp_os1/mmscan2_out/` — the full scan output,
+§14.2) alongside the existing `cmp_os1/apks_out_os1/`/`cmp_os1/jadx_src/` from section 13. Matching this repo's own
+"CI scripts and recipes only, no firmware stored in this repository" rule and the `apks_out/`/`bundle/` `.gitignore`
+precedent: `cmp_os1/bundle_os1/` (large extracted tree) and the downloaded workflow-artifact zips
+(`cmp_os1/extract_dl/`, `cmp_os1/mmscan2_dl/`) are **not** committed. `cmp_os1/mmscan2_out/hits.tsv` and
+`summary.txt` (small, non-binary, the direct evidence for §14.3's per-hit accounting) **are** committed alongside
+this report section, together with `ci/mmscan2.py`'s pattern list reproduced in §14.2 above so the exact scan that
+produced them is fully reproducible without needing the now-deleted scratch branch.

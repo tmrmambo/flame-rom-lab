@@ -1,0 +1,17 @@
+Binary APK
+Package name=com.android.provision.resource.overlay id=7f
+  type drawable id=01 entryCount=3
+    resource 0x7f010000 drawable/logo_image
+      () (file) res/pP.xml type=XML
+    resource 0x7f010001 drawable/logo_image_poco
+      () (file) res/U_.xml type=XML
+    resource 0x7f010002 drawable/logo_image_redmi
+      () (file) res/iv.xml type=XML
+  type string id=02 entryCount=1
+    resource 0x7f020000 string/official_website_real
+      () "hyperos.mi.com"
+      (zh-rHK) "（hyperos.mi.com）"
+      (ug-rCN) "（hyperos.mi.com）"
+      (zh-rCN) "（hyperos.mi.com）"
+      (bo-rCN) "（hyperos.mi.com）"
+      (zh-rTW) "（hyperos.mi.com）"

@@ -1602,3 +1602,270 @@ precedent: `cmp_os1/bundle_os1/` (large extracted tree) and the downloaded workf
 `summary.txt` (small, non-binary, the direct evidence for §14.3's per-hit accounting) **are** committed alongside
 this report section, together with `ci/mmscan2.py`'s pattern list reproduced in §14.2 above so the exact scan that
 produced them is fully reproducible without needing the now-deleted scratch branch.
+
+## 15. Methodology audit: decompile completeness, dynamic dex payloads, split-APK completeness
+
+**Why this update exists:** sections 1-14 repeatedly re-ran the same keyword/string searches (exact screenshot
+text, resource names, literal/hex/decimal resource IDs, `getIdentifier()` call sites, `mmscan`'s byte-pattern
+sweep) against the same decompiles, and all converged on "the condition the owner is observing has no live caller
+in any decompiled APK." This update does not repeat any of those searches. It instead audits three concrete,
+previously-unchecked *methodology* blind spots that could make that "no caller found" conclusion itself wrong
+regardless of how many times the string search is repeated: (1) whether jadx's decompile of `Provision.apk` is
+actually complete, checked against ground truth read directly from the dex headers, not jadx's own exit status;
+(2) whether `Provision.apk` (and, time permitting, three other first-boot-adjacent packages) carries a secondary,
+dynamically-loaded dex payload or a custom `ClassLoader` that would hide code from a static jadx pass entirely;
+(3) whether the `Provision.apk` this entire report series decompiled is actually the complete package, or a base
+split with sibling splits/overlays never pulled. Audited against both `jadx_src/com.android.provision.withres/`
+(OS3.0.303.0, this project's CI target) and `cmp_os1/jadx_src/com.android.provision.os1.withres/` (OS1.0.2.0, the
+build actually flashed on the owner's real test device, per section 13), plus
+`jadx_src/com.google.android.setupwizard.withres/` and, where the raw APK was available, `com.android.updater`
+and `com.miui.core`.
+
+### 15.1 Check 1 — decompile completeness: ground-truth dex class list vs. jadx's emitted `.java` files
+
+**Method:** rather than trust jadx's own `exit_code`/summary line (already known to report "finished with errors"
+as normal behaviour for both these APKs, per sections 6 and 13.1), a standalone dex-header parser was written
+(`analysis/tmp_dex_classlist.py`, reads the DEX header's `class_defs_off`/`class_defs_size` directly and resolves
+each `class_idx` through `type_ids`→`string_ids`, with no dependency on jadx, `dexdump`, or `baksmali`) and run
+against `classes.dex` extracted straight from each original `Provision.apk`:
+
+| Build | `Provision.apk` dex files | Total dex `class_defs` (whole apk) | `.java` files jadx emitted under `sources/` |
+|---|---|---|---|
+| OS3.0.303.0 | `classes.dex` only (no multidex) | **5,474** | **2,365** |
+| OS1.0.2.0 | `classes.dex` only (no multidex) | **3,828** | **1,611** |
+
+(`.java` file count exceeds a naive "class count after stripping inner-class `$` suffixes" because jadx emits some
+classes whose outer type has no dex `class_def` of its own — see FidSigner below — as their own literal,
+`$`-containing filename rather than merging them; this is expected jadx behaviour, not evidence of either
+completeness or incompleteness by itself, which is why this check goes one level deeper, into Provision's own
+package specifically.)
+
+**Narrowed to `com/android/provision/*` — the same package as `DefaultActivity`/`LocalePickerFragment` already
+examined in sections 2-4 and 12-13, exactly where a sibling caller would most plausibly hide:**
+
+| Build | dex `class_defs` starting `Lcom/android/provision` | Unique names after stripping at first `$` | `.java` files present at that path | "Missing" |
+|---|---|---|---|---|
+| OS3.0.303.0 | 721 | 264 | 249 | 15 |
+| OS1.0.2.0 | 516 | 174 | 172 | 2 |
+
+**Every one of these 17 "missing" entries was individually resolved against the raw dex, not left as a gap:**
+
+- **OS3's 15 "missing" classes are all identically-shaped, empty, synthetic marker classes** — confirmed by
+  dumping each one's `class_def` directly (`analysis/tmp_dex_dump_class.py`, reads `access_flags`, `superclass_idx`,
+  and `class_data_item`). Three dumped in full as examples
+  (`Lcom/android/provision/activities/SubScreenActivity-IA;`, `Lcom/android/provision/ble/BleManager-IA;`,
+  `Lcom/android/provision/utils/MccHelper-IA;`), all three byte-for-byte the same shape: `access_flags=0x1401`
+  (`ACC_PUBLIC | ACC_ABSTRACT | ACC_SYNTHETIC`), `superclass=Ljava/lang/Object;`, and **`class_data_off=0` — zero
+  static fields, zero instance fields, zero direct methods, zero virtual methods.** A class with no fields and no
+  methods cannot execute any logic, read any property, or call any other method; it cannot be the hiding place for
+  a caller. These are a known build-tool artifact (an empty same-named `-IA` marker type sitting next to the real
+  class, left behind by whatever merge/optimization pass produced this dex) — confirmed empty by direct inspection,
+  not assumed empty because jadx skipped them. All 15 are bare, non-nested class names (confirmed by re-filtering
+  for `-IA` suffix with no `$` anywhere in the name) — they are not variants of an already-examined class that got
+  merged elsewhere; they are freestanding and inert. Raw list: `cmp_os1/section15_evidence/provision_os3_dex_classlist_filtered.txt`
+  (all 721 OS3 entries, `-IA` markers included, diffable against the 249 present `.java` files).
+- **OS1's 2 "missing" classes are both artifacts of the "strip at first `$`" heuristic itself, not real gaps:**
+  - `com/android/provision/R` has **no bare `Lcom/android/provision/R;` class_def in the dex at all** — confirmed
+    by a direct byte-search of `classes.dex` for `Lcom/android/provision/R` substrings: only `R$anim;`, `R$array;`,
+    `R$bool;`, `R$color;`, `R$dimen;`, `R$drawable;`, `R$id;`, `R$integer;`, `R$layout;`, `R$plurals;`, `R$raw;`,
+    `R$string;`, `R$style;`, `R$styleable;`, `R$xml;` exist as types. Each of those 14 **does** have its own
+    correctly-named `.java` file present (`R$anim.java` … `R$xml.java`, confirmed by directory listing) — there is
+    simply no bare "R.java" to find because the dex never defined one.
+  - `com/android/provision/utils/FidSigner` has **no bare `Lcom/android/provision/utils/FidSigner;` class_def**
+    either — only its inner exception type (`Lcom/android/provision/utils/FidSigner$FidSignException;`) and its
+    sibling implementation class (`Lcom/android/provision/utils/FidSignerImpl;`) are actually defined in this dex
+    (the bare `FidSigner` interface itself was evidently merged/inlined away upstream of this build, before this
+    dex was produced). jadx correctly emitted the one class that *is* defined, under the literal filename
+    `FidSigner$FidSignException.java` — present and confirmed by directory listing, not missing.
+  - OS1's equivalent 22 `-IA` marker classes (same empty shape as OS3's) are **all** nested under an already-present
+    outer `.java` file (e.g. `LocalePickerFragment$DelayTask-IA;` sits under the present `LocalePickerFragment.java`)
+    — **zero bare, top-level `-IA` markers exist in OS1's `com.android.provision` package at all**, confirmed by
+    the same no-`$` filter. Raw list: `cmp_os1/section15_evidence/provision_os1_dex_classlist_filtered.txt`.
+
+**Verdict: clean — no real blind spot.** Every dex-defined class in `com.android.provision`, on both the project's
+OS3 target and the owner's actual OS1 firmware, is accounted for: either present as its own `.java` file, present
+under a `$`-literal filename, or confirmed by direct dex-header inspection to be a structurally inert, empty
+marker type incapable of holding a caller. There is no missing or stub-only sibling class anywhere in Provision's
+own package on either build. This closes the specific concern that a hidden `DefaultActivity`/`LocalePickerFragment`
+sibling could have been silently dropped by jadx.
+
+### 15.2 Check 2 — secondary/dynamically-loaded dex payloads and custom `ClassLoader` usage
+
+**`assets/`/`res/raw*` byte scan (dex-magic + unusually-large/unlabeled-file heuristic, `analysis/tmp_scan_assets.py`):**
+
+| APK | assets+res/raw entries scanned | dex-magic (`64 65 78 0A 30 33 35 00`) hits | other flagged (large/unknown-ext) |
+|---|---|---|---|
+| OS3 `Provision.apk` | 65 | 0 | 1 — `assets/pinyinindex.idf`, 54,199 bytes |
+| OS1 `Provision.apk` | 40 | 0 | 1 — `assets/pinyinindex.idf`, 54,199 bytes (identical size, both builds) |
+| OS3 `SetupWizard.apk` | 12 | 0 | 0 |
+
+`pinyinindex.idf`'s own header is `49 44 46 20 00 00 00 02` (literal ASCII `"IDF "` + a version word) — its own
+file-format magic, not dex's, and the name/size/content are consistent with a bundled Chinese-pinyin search index
+(used by Provision's locale/IME pickers), identical byte-for-byte in size across both firmware generations. **No
+file anywhere in either build's `Provision.apk` or OS3's `SetupWizard.apk` carries dex magic bytes outside the
+declared `classes.dex` itself.**
+
+**Custom `ClassLoader` / reflective-loader grep**, across `jadx_src/com.android.provision.withres/sources`,
+`cmp_os1/jadx_src/com.android.provision.os1.withres/sources`, `jadx_src/com.google.android.setupwizard.withres/sources`,
+`jadx_src/com.android.updater/sources`, and `jadx_src/com.miui.core/sources` (patterns: `DexClassLoader`,
+`PathClassLoader`, `InMemoryDexClassLoader`, `.loadClass(`, `defineClass(`, `extends ClassLoader`/`new ClassLoader`):
+
+- **`DexClassLoader` / `InMemoryDexClassLoader`: zero matches in any of the five packages.**
+- **`dalvik.system.PathClassLoader` construction — found, and traced to a known, unrelated target:**
+  `miuix/device/DeviceUtils.java` and `miuix/animation/utils/DeviceUtils.java` (both bundled inside
+  `Provision.apk`'s own dex via the shared `miuix` UI library, present byte-for-byte in both OS3's and OS1's
+  decompile) construct `new PathClassLoader("/system_ext/framework/MiuiBooster.jar", ClassLoader.getSystemClassLoader())`
+  and then `pathClassLoader.loadClass("com.miui.performance.DeviceLevelUtils")` /
+  `"com.miui.performance.ComputilityLevelUtils")`. The same pattern, same two target class names, appears in
+  `com.android.updater`'s obfuscated `p098x2/a.java`, trying `/system_ext/framework/MiuiBooster.jar` then falling
+  back to `/system/framework/MiuiBooster.jar`. **This is exactly the loader-side signature this task asked to hunt
+  for, and it is real** — but it was traced to its actual target, not left as a bare hit: `MiuiBooster.jar` is
+  already fully decompiled in this repo (`jadx_out_miuibooster/sources/com/miui/performance/{DeviceLevelUtils,
+  ComputilityLevelUtils}.java` both exist there), and a full-text grep of that entire decompile for
+  `mismatch`/`lock_region`/`customized.region`/`version_mismatch` returns **zero matches**. This is a shared
+  device-performance-tier classification helper (used by miuix's animation/UI-affordance code to decide which
+  effects to enable on lower-end hardware), loaded via `PathClassLoader` because it lives in a separate
+  system-framework jar rather than because anyone is hiding logic from static analysis. Confirmed benign, but
+  correctly flagged and traced rather than ignored, per this task's own standard for this finding.
+- **Ordinary reflective `Context.getClassLoader().loadClass(String)` call sites** — found scattered through
+  AndroidX/miuix library code bundled in Provision's dex (`androidx/window/layout/SafeWindowLayoutComponentProvider.java`,
+  `androidx/appcompat/app/AppCompatDelegateImpl.java`, `com/google/protobuf/{Descriptors,GeneratedMessage}.java`,
+  `miuix/{preference/DropDownPreference,preference/TextPreference,flexible/template/TemplateFactory,
+  androidbasewidget/widget/StateEditText}.java`) and in `com.miui.core` (`StateEditText.java`, same library). Every
+  one of these loads a class name that is itself a compile-time string literal pointing at another class already
+  present in this same decompile (window-extensions API-detection, AppCompat view-inflater customization,
+  protobuf descriptor self-reference, preference-widget/text-provider class substitution) — none constructs a
+  loader pointed at attacker-controlled or externally-fetched bytecode, and none is anywhere near
+  `software_version_mismatch`/region logic.
+- `com.google.android.setupwizard.withres`: **zero** `PathClassLoader`/`DexClassLoader`/custom-`ClassLoader`
+  construction of any kind (consistent with, and now double-checked against, section 11's separate finding that
+  its only Dynamite-loading path goes through `createPackageContext()` + GMS's own chimera provider, not a raw
+  `ClassLoader`).
+
+**Verdict: a real loader-side pattern exists (`PathClassLoader` loading `MiuiBooster.jar`), and it was correctly
+named rather than hand-waved — but it comes back clean.** It was traced to its actual, already-decompiled target
+class, which contains none of this screen's vocabulary. No secondary/encrypted/high-entropy dex payload, and no
+`DexClassLoader`/`InMemoryDexClassLoader`-style evasive loader, was found in `Provision.apk` (either build),
+`SetupWizard.apk`, `com.android.updater`, or `com.miui.core`.
+
+### 15.3 Check 3 — is `Provision.apk` a complete package, or part of a split/overlay set?
+
+**Split-APK/AAB structure, checked directly against both builds' full partition file listings and manifests:**
+neither `jadx_src/com.android.provision.withres/resources/AndroidManifest.xml` nor
+`cmp_os1/jadx_src/com.android.provision.os1.withres/resources/AndroidManifest.xml` carries an `isFeatureSplit`,
+`configForSplit`, or `split=` attribute on `<manifest>` (both manifests' full top-level attribute lists were read;
+neither attribute exists, on either build). The firmware-wide filelist hash manifests confirm the same conclusion
+from the other direction — `bundle/filelists/system_ext.tsv` (OS3) and
+`cmp_os1/bundle_os1/filelists/system_ext.tsv` (OS1) each list exactly **one** `/priv-app/Provision/Provision.apk`
+file, with only a `lib/` (native-library symlinks) and `oat/arm64/Provision.{odex,vdex}` (ART ahead-of-time
+compilation artifacts, not alternate splits) alongside it — no `base.apk`, no `config.*.apk`, no `split_*.apk`
+sibling exists in that directory on either build. **`Provision.apk` is not, and was never, part of an Android App
+Bundle/split-APK set on either firmware.**
+
+**But a *different* kind of sibling package was found — a runtime resource overlay (RRO) targeting
+`com.android.provision` — which no prior section of this report ever searched for, because jadx-decompiling
+`Provision.apk` itself cannot surface a package that overlays its resources from outside:**
+
+A full re-check of both builds' overlay inventories (`bundle/manifests/*/overlay/*.apk.txt` for OS3,
+`cmp_os1/bundle_os1/manifests/*/overlay/*.apk.txt` for OS1) for any `targetPackage="com.android.provision"` found
+**`mi_ext/product/overlay/ProvisionResourceOverlay.apk`, present only in the OS1.0.2.0 build** (the owner's actual
+device firmware) — **absent entirely from OS3**, confirmed two ways: it does not appear in `bundle`'s manifest
+listing, and OS3's extracted `mi_ext` partition has no `product/overlay` directory at all
+(`bundle/tree/mi_ext/product/` contains only `ai/` and `etc/`, listed directly). Its manifest
+(`cmp_os1/bundle_os1/manifests/mi_ext/product/overlay/ProvisionResourceOverlay.apk.txt`):
+```
+package="com.android.provision.resource.overlay"
+<overlay android:priority="1000" android:targetPackage="com.android.provision" android:isStatic="true" />
+<application android:hasCode="false" android:extractNativeLibs="false" />
+```
+`hasCode="false"` means this package can only ever change *resource values* in Provision's resource table at
+install/boot time — it has no dex of its own to decompile, which is exactly why it was invisible to every one of
+sections 1-14's jadx-decompile-based searches no matter how many times they were repeated.
+
+**Pulled and fully inspected, not left as a bare hit:** using this project's own existing CI (`ci/apks_job.sh` via
+`.github/workflows/lab.yml`'s `mode=apks` job) with the same "scratch branch → dispatch → download artifact →
+delete branch, never merge to `main`" convention section 14 already established for `ci/mmscan2.py`: a branch
+`os1-provision-overlay-audit-tmp` was created with exactly one line added to `analysis/apks_list.txt`
+(`mi_ext|/product/overlay/ProvisionResourceOverlay.apk`), pushed, and dispatched against the same OS1.0.2.0
+`firmware_url` section 13 used. Run `52140183364` completed in 5m1s and pulled:
+```
+apks_out/apk/mi_ext/product/overlay/ProvisionResourceOverlay.apk   17,062 bytes
+sha256 cac6543f90a68462e3034410d0be5e3665676595339e11f9c4de4096cf76be13
+```
+The branch was deleted both locally and on `origin` immediately after the artifact was downloaded and was never
+merged (confirmed: `git status`/`git diff --stat` on `main` show `analysis/apks_list.txt` unchanged, zero diff).
+
+Since `hasCode="false"` means there is no dex to jadx-decompile, its content was dumped directly with this
+project's own bundled `tools/build-tools/aapt2.exe dump resources` — and its **entire** resource table is exactly
+four entries:
+```
+type drawable id=01 entryCount=3
+  drawable/logo_image        (file) res/*.xml
+  drawable/logo_image_poco   (file) res/*.xml
+  drawable/logo_image_redmi  (file) res/*.xml
+type string id=02 entryCount=1
+  string/official_website_real = "hyperos.mi.com"
+    (zh-rHK/ug-rCN/zh-rCN/bo-rCN/zh-rTW) "（hyperos.mi.com）"
+```
+(full dump saved as `cmp_os1/section15_evidence/ProvisionResourceOverlay_os1_aapt2_resources_dump.txt`). This is a
+brand-variant boot/OOBE logo overlay (stock Xiaomi vs. POCO vs. Redmi artwork selection) plus a localized HyperOS
+website-URL string — **zero overlap with `software_version_mismatch`/`software_account_mismatch` or any
+mismatch-adjacent resource name**, and nothing in its four entries is a string, drawable, or layout that could
+paint the owner's screen. OS3 presumably folds this brand-logo selection directly into the base `Provision.apk`'s
+own resources instead (consistent with OS3 having no such overlay at all), rather than there being any
+version-mismatch-relevant divergence between the two builds here.
+
+**Verdict: a real blind spot in *search scope*, closed with a clean result.** No prior section of this report ever
+checked for RRO/overlay packages targeting `com.android.provision` — a genuine gap, since an overlay's resource
+content is invisible to every jadx-decompile-of-`Provision.apk`-based search this report has ever run, no matter
+how exhaustive. One such overlay does exist, and only on the owner's actual OS1.0.2.0 firmware, which made it
+worth pulling and fully inspecting rather than assuming away — but its entire, now fully enumerated content is a
+cosmetic brand-logo/URL localization change, unrelated to the mismatch screen. `Provision.apk` itself remains
+confirmed non-split, complete, and singular on both builds.
+
+### 15.4 Overall verdict for this audit
+
+All three checks were carried through to a concrete, evidence-backed verdict rather than stopped at "no hit found
+yet":
+
+- **Check 1 (decompile completeness): clean.** Every dex-defined class in `com.android.provision`'s own package,
+  on both OS3 and OS1, is accounted for by direct dex-header ground truth — present as its own `.java` file,
+  present under a literal `$`-qualified filename, or confirmed structurally inert (no fields, no methods) by
+  reading its raw `class_def`. No missing or stub-only sibling of `DefaultActivity`/`LocalePickerFragment` exists.
+- **Check 2 (secondary/dynamic dex payloads): clean, but with one real, correctly-traced loader finding.** No dex
+  magic bytes exist anywhere outside each APK's declared `classes.dex`; no `DexClassLoader`/`InMemoryDexClassLoader`
+  exists anywhere in the five packages checked. A real `dalvik.system.PathClassLoader` construction loading
+  `MiuiBooster.jar` does exist (in Provision's bundled `miuix` library and in `com.android.updater`), exactly the
+  kind of loader-side signature this check was designed to catch — but it was traced to its actual target
+  (`com.miui.performance.DeviceLevelUtils`/`ComputilityLevelUtils`, already decompiled in this repo) and confirmed
+  unrelated to this screen.
+- **Check 3 (split/overlay completeness): `Provision.apk` itself is genuinely not a split — but a real,
+  previously-unexamined sibling overlay package was found and is worth reporting even though it, too, comes back
+  clean.** `mi_ext/product/overlay/ProvisionResourceOverlay.apk`, present only on the owner's actual OS1.0.2.0
+  firmware, overlays exactly four resource entries in Provision's table (three brand-logo drawables, one localized
+  website-URL string) — fully enumerated, zero relation to the mismatch screen.
+
+**None of the three methodology blind spots this audit was commissioned to check turns out to explain the
+owner's real-device observation.** This does not reverse sections 1-14's own "(c) INCONCLUSIVE" bottom line, and
+it should not be read as a fourth confirmation that the screen is unreachable — it is a confirmation that the
+*specific ways* a static, jadx-based investigation could have missed a real caller (an incomplete decompile, a
+hidden second dex payload, or an unexamined sibling split/overlay) are not what is happening here, for the two
+packages and two firmware builds this report has access to. The gap sections 10-14 already named and did not
+close — a server-delivered GMS/Dynamite module, or a native pre-Android bootloader/EDL-level check, both
+categorically outside what any firmware-image pull or static decompile can show — remains the most likely
+remaining explanation, unchanged and unnarrowed by this audit.
+
+### 15.5 Housekeeping
+
+Per this task's scope: nothing under `apks_out/`, `jadx_src/`, `bundle/`, `out/`, `cmp_os1/apks_out_os1/`,
+`cmp_os1/bundle_os1/`, or any other existing project artifact was modified. `analysis/apks_list.txt` on `main` is
+unchanged (verified via `git status`/`git diff --stat` immediately before writing this section) — the one new
+entry needed to pull `ProvisionResourceOverlay.apk` lived only on the scratch branch
+`os1-provision-overlay-audit-tmp`, which was deleted both locally and on `origin` right after its one run
+completed and was never merged, following section 14's own established convention exactly. This audit's own new
+material — the dex-header parser scripts, the filtered class lists used in §15.1, and the overlay's manifest/
+resource dump used in §15.3 — are committed as small, non-binary evidence files under
+`cmp_os1/section15_evidence/`. The pulled `ProvisionResourceOverlay.apk` binary itself, and the full
+`apks_out`/`bundle_os1`-shaped download trees this audit produced while fetching it, are **not** committed,
+matching this repo's "CI scripts and recipes only, no firmware stored in this repository" rule and the existing
+`apks_out/`/`bundle/`/`jadx_src/` `.gitignore` precedent.

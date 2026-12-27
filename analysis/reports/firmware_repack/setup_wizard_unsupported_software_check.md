@@ -766,3 +766,626 @@ keywords) substantively checked and closed out rather than left as open hypothes
   capture from Zygote start through the block screen, `dumpsys activity`/`getprop ro.boot.bootreason` captured while
   the screen is showing, the BCB/misc-partition content itself, or a screen recording of the real boot — none of
   which exist in this repo today.
+
+## 12. Update 2026-12-27: Provision's own OOBE region-selection path traced in full — a real, live region-vs-firmware mismatch signal *was* found inside Provision, but it still does not drive an `AlertDialog`; plus the explicit hardware-vs-software classification for every property in both mechanisms this report has found. Verdict: (c) INCONCLUSIVE, narrowed further.
+
+This update was scoped to the new real-world detail that sections 8–11 did not yet account for: the owner's physical
+device shows the screen **mid-OOBE, inside the live, already-booted `com.android.provision` process itself**
+(confirmed separately by the owner ANR-ing and auto-restarting that exact process by rapid-tapping during the
+screen), appearing right after region/locale selection in `LocalePickerFragment`. This is architecturally
+incompatible with section 8–10's `SystemServerImpl.enforceVersionPolicy()` finding (which runs before
+`ActivityManagerService` exists at all) — so this update does not re-open that mechanism, it hunts for a *second*,
+Provision-OOBE-hosted one, exactly as asked.
+
+### 12.1 The exact flow after locale selection, traced end to end, every link quoted
+
+**`LocalePickerFragment.setLocale()`** (`jadx_src/com.android.provision.withres/sources/com/android/provision/fragment/LocalePickerFragment.java:302-311`):
+```java
+public void setLocale(String str) {
+    showMiuiInitingDialog();
+    PreferenceManager.getDefaultSharedPreferences(this.mActivity).edit().putString(PREF_SELECTED_LOCALE, str).apply();
+    Log.v(TAG, "setLocale locale = " + str);
+    Utils.recordCountryCodeOnce(str);
+    if (MiuiInit.initCustEnvironment(str, this.mMiuiInitObserver)) {
+        return;
+    }
+    Log.w(TAG, "involke initCustEnvironment failed");
+}
+```
+`showMiuiInitingDialog()` only shows a `ProgressDialog` ("setting locale…", `R.string.setting_locale`) and only on
+`mIsLiteOrLowDevice` — unrelated generic spinner, not the mismatch screen (confirmed by reading
+`showMiuiInitingDialog()`/`cancelMiuiInitingDialog()` in full, lines 313-340: no mismatch string, no conditional
+branch on region validity).
+
+`MiuiInit.initCustEnvironment(str, observer)` is a real Binder call into `system_server`'s `MiuiInitServer`
+(`jadx_src/miui-services/sources/com/miui/server/MiuiInitServer.java:644-661`):
+```java
+public boolean initCustEnvironment(String str, IMiuiInitObserver iMiuiInitObserver) throws RemoteException {
+    this.mContext.enforceCallingOrSelfPermission("miui.os.permisson.INIT_MIUI_ENVIRONMENT", null);
+    ...
+    this.mDoing = true;
+    new InitCustEnvironmentTask(str, iMiuiInitObserver).start();
+    return true;
+}
+```
+This spawns `InitCustEnvironmentTask` (a `Thread`, same file, inner class at lines 93-229), whose `run()`
+(lines 196-228) calls its own private `initCustEnvironment(String str)` (lines 141-155):
+```java
+private boolean initCustEnvironment(String str) throws Throwable {
+    CustomizeUtil.setMiuiCustVariatDir(str);
+    File miuiCustVariantDir = CustomizeUtil.getMiuiCustVariantDir(true);
+    File fileGeCarrierRegionPropDir = CustomizeUtil.geCarrierRegionPropDir();
+    if (miuiCustVariantDir == null) {
+        return false;
+    }
+    importCustProperties(new File(miuiCustVariantDir, MiuiInitServer.CUST_PROPERTIES_FILE_NAME), isTimeZoneAuto());
+    importCustProperties(new File(fileGeCarrierRegionPropDir, MiuiInitServer.CARRIER_REGION_PROP_FILE_NAME), false);
+    saveCustVariantToFile(str);
+    ...
+    installVanwardCustApps();
+    return miuiCustVariantDir.exists();
+}
+```
+**This is a real, live pass/fail check on the user's selected region, and its final return value is literally
+`miuiCustVariantDir.exists()`** — a filesystem existence test. `CustomizeUtil.getMiuiCustVariantDir(true)`
+(`jadx_src/miui-framework/sources/miui/util/CustomizeUtil.java:145-148`, the `Build.IS_GLOBAL_BUILD` branch, which
+applies here since this whole flow is gated on `IS_GLOBAL_BUILD` — see 12.2):
+```java
+public static File getMiuiCustVariantDir(boolean z) {
+    if (Build.IS_GLOBAL_BUILD && !TextUtils.isEmpty(sCustVariant)) {
+        return new File(z ? getMiuiCustPropDir() : getMiuiCustDir(), sCustVariant);
+    }
+    ...
+}
+```
+`getMiuiCustPropDir()` (same file, line 42/134-136) is the constant `File MIUI_CUST_PROP_DIR = new File("/system_ext/etc/cust")`.
+So the check resolves to: **does `/system_ext/etc/cust/<selected-country-code>/` exist on this exact flashed
+firmware?** If the user picks a region whose cust folder isn't present on this build's `system_ext` partition, this
+method returns `false` all the way back up to `run()`'s `zInitCustEnvironment`, which is handed to the observer:
+```java
+public void run() throws Throwable {
+    boolean zInitCustEnvironment = initCustEnvironment(this.mCustVarinat);
+    if (this.mObs != null) {
+        try { this.mObs.initDone(zInitCustEnvironment); } catch (RemoteException e) {}
+    }
+    ...
+}
+```
+
+**This is exactly the "firmware's baked-in cust variants don't contain the selected region" signal the task asked
+to hunt for, and it is real and live — but Provision's own observer callback throws the result away:**
+`LocalePickerFragment`'s `mMiuiInitObserver` (lines 109-117):
+```java
+private IMiuiInitObserver mMiuiInitObserver = new IMiuiInitObserver.Stub() {
+    public void initDone(boolean z) throws RemoteException {
+        Log.v(LocalePickerFragment.TAG, "mMiuiInitObserver initDone");
+        if (LocalePickerFragment.this.mDelayTask == null) {
+            LocalePickerFragment.this.mDelayTask = new DelayTask();
+            LocalePickerFragment.this.mDelayTask.executeOnExecutor(AsyncTask.THREAD_POOL_EXECUTOR, new Void[0]);
+        }
+    }
+};
+```
+**The `z` parameter — the only place the pass/fail result of the region check reaches Provision's UI code — is never
+read, logged, or branched on.** Whether `initDone(true)` or `initDone(false)` is delivered, the exact same
+`DelayTask` → `DelayTask.onPostExecute()` → `LocalePickerFragment.finishSetup()` (lines 342-362) path runs
+unconditionally, which does `setResult(-1)` and `this.mActivity.finish()`. **Confirmed by reading `finishSetup()` in
+full: no dialog, no branch on any region-valid flag, no read of any Settings/ContentProvider value that this check
+could have written.** This closes the loop the task asked about in item 1: `DefaultActivity`'s own state machine
+(see 12.2) does not insert any extra region-validation screen after `LocalePickerState` either — `finishSetup()`'s
+`setResult(-1)`/`finish()` is a plain Activity-result return to whatever hosts `LocalePickerActivity`, and the
+`StateMachine`'s wired-in next state after `LocalePickerState` is unconditionally `ZonePickerState` (12.2), not a
+conditional branch.
+
+### 12.2 `DefaultActivity`'s state machine: no inserted validation step after locale selection
+
+`DefaultActivity.java`'s `StateMachine.init()` wires states with `setNextState()` calls. The relevant chain,
+quoted directly (`jadx_src/com.android.provision.withres/sources/com/android/provision/activities/DefaultActivity.java:1813-1858`):
+```java
+State stateCreate = State.create("StartupState");
+State targetClass = State.create("LanguageState").setTargetClass(LanguagePickerActivity.class);
+State targetClass2 = State.create("ZonePickerState").setTargetClass(ZonePickerActivity.class);
+...
+State targetClass14 = State.create("LocalePickerState").setTargetClass(LocalePickerActivity.class);
+...
+addState(stateCreate);
+setNextState(stateCreate, targetClass);          // StartupState -> LanguageState
+addState(targetClass);
+setNextState(targetClass, targetClass14);        // LanguageState -> LocalePickerState
+addState(targetClass14);
+setNextState(targetClass14, targetClass2);       // LocalePickerState -> ZonePickerState
+addState(targetClass2);
+setNextState(targetClass2, targetClass3);        // ZonePickerState -> InputMethodState
+```
+**`LocalePickerState`'s wired next state is unconditionally `ZonePickerState` — there is no third, inserted state
+between them that could show a validation/mismatch screen.** `LocalePickerState` itself only gates whether the
+*screen is shown at all* (`isAvailable()`, lines 1510-1525):
+```java
+public static class LocalePickerState extends State {
+    public boolean isAvailable(boolean z) {
+        String[] custVariants;
+        boolean z2 = Build.IS_GLOBAL_BUILD;
+        if (!z2) return false;
+        try { custVariants = MiuiInit.getCustVariants(); } catch (Exception unused) { custVariants = null; }
+        return z2 && !MccHelper.getInstance().isTaiwanLocale() && custVariants != null && custVariants.length > 0;
+    }
+}
+```
+— a skip/show gate evaluated *before* entering the state, not a post-selection validator. **No `AlertDialog`,
+`showDialog`, or any mismatch-string-bearing dialog exists anywhere in `jadx_src/com.android.provision.withres`'s
+`activities/` package** (grepped directly for `AlertDialog` across the whole `activities/` folder: the only hits are
+unrelated attribute/style R-class constants). Across the whole `com/android/provision` package, every live
+`AlertDialog.Builder` call site was enumerated (`EnableAccessibilityController`, `CarouselSettingFragment`,
+`FingerprintFragment`, `OtherSettingsFragment`, `TermsAndStatementFragment`, `TermsFragment`) — accessibility
+reminders, carousel/ad-tracking cookie consent, a fingerprint warranty warning, and terms-of-service dialogs. **None
+references `software_version_mismatch`/`software_account_mismatch` or displays region-mismatch text.**
+
+### 12.3 Dynamic `getIdentifier()` hunt (task item 2) — repeated, still zero hits reaching the mismatch resource
+
+Every `Resources.getIdentifier(` call site in the full with-resources Provision decompile was enumerated (not just
+grepped for the literal resource name):
+- `com/android/provision/Utils.java:1189-1205` — `queryStringArray(Context, String)` / `queryString(Context, String)`,
+  the two generic dynamic-lookup helpers Provision uses elsewhere. Traced **every** call site of `Utils.queryString(`:
+  all are in `OtherSettingsFragment.java:263` (`"interconnection_service_permission" + i`) and
+  `ServiceStateDataHelper.java:355-429` (`getServiceNameStr`/`getServiceIntroStr`/`...+"_qcom"`/`getServiceProtectStateStr`/
+  `getServiceAuthorityDeclareStr`/`getServicePermissionNameStr`/`getServiceDisagreementStr`/`getServiceSettingsStr`/
+  `getServicePrivacyPolicy`, all JSON-driven "service state"/privacy-declaration string lookups parameterized by data
+  from a bundled JSON config, never by a literal or variable that could resolve to `software_version_mismatch` or
+  `software_account_mismatch`). **Confirmed: no call, dynamic or otherwise, ever constructs or passes the string
+  `"software_version_mismatch"` or `"software_account_mismatch"` to any `getIdentifier()` call, anywhere in this
+  decompile.** This repeats and reconfirms section 3's finding, now specifically against the dynamic-lookup
+  hypothesis this task asked to chase, with every call site individually read rather than assumed.
+- `com/android/provision/utils/MinorControlUtils.java:49` — the one **cross-package** dynamic lookup in Provision
+  (`createPackageContext(str, 0).getResources().getIdentifier(str2, "string", str)`), called only with the
+  hardcoded literal package `"com.miui.greenguard"` and resource name `"minors_mode_name"` (unrelated
+  parental-control feature-detection). Unchanged from section 11's finding; re-confirmed here.
+- `com/android/provision/fragment/InputMethodFragment.java:137` — array-type lookup for IME subtype arrays, unrelated.
+
+### 12.4 `MiuiInitServer.deletePackagesByRegion()` and `EnableStateManager` (task item 3) — no mismatch flag, Settings key, or ContentProvider row set
+
+`deletePackagesByRegion()` (`jadx_src/miui-services/sources/com/android/server/MiuiInitServer.java` — actually
+`com/miui/server/MiuiInitServer.java:400-423`):
+```java
+public void deletePackagesByRegion() {
+    try {
+        if (!SystemProperties.getBoolean("ro.mi.os.custfeatureresolve", false)) {
+            if ("IT".equals(SystemProperties.get("ro.miui.region", "")) && "eea".equals(SystemProperties.get("ro.miui.build.region", ""))) {
+                packageManager.deletePackage("com.miui.fm", null, 0);
+                packageManager.deletePackage("com.miui.fmservice", null, 0);
+                return;
+            }
+            return;
+        }
+        List<String> stringArray = HyperOSCustFeatureResolve.getStringArray("config_delete_packages_by_region");
+        ... packageManager2.deletePackage(str, null, 0) for each ...
+    } catch (Exception e) { Log.e(TAG, "Exception delete package : " + e); }
+}
+```
+This only ever **uninstalls packages** (an Italy/EEA FM-radio removal, or a cust-feature-resolve-driven deletion
+list) — it has no return value consumed by anything, writes no flag, and contains no mismatch/compatibility
+decision. `EnableStateManager.java` (`jadx_src/miui-services/sources/com/miui/server/EnableStateManager.java`,
+read in full, 551 lines) was also grepped for `mismatch`/`unsupport`/`AlertDialog`/region-notification patterns:
+zero hits relevant to this screen (the few `Unsupported*`/`AlertDialog` hits belong to unrelated input/handwriting
+and xspace-user-switching classes in the same `com.miui.server` package, not `EnableStateManager` itself). **No
+flag, Settings key, or ContentProvider row that Provision's later UI could read back is set anywhere in this call
+chain.**
+
+### 12.5 `CustomizeUtil`/cust-partition branch (task item 4) — confirmed to exist as a real check, but it fails silently
+
+This is the one item where a real, live, firmware-data-driven "region not present in this build's cust partition"
+check was found (12.1's `miuiCustVariantDir.exists()`). Two more code paths feed into *whether the user could even
+select* an unsupported region in the first place, both read directly:
+- **The on-disk source of truth**, `MiuiInitServer.getCustVariants()` (`jadx_src/miui-services/sources/com/miui/server/MiuiInitServer.java:542-560`):
+  ```java
+  public String[] getCustVariants() throws RemoteException {
+      ArrayList arrayList = new ArrayList();
+      File miuiCustPropDir = CustomizeUtil.getMiuiCustPropDir();   // "/system_ext/etc/cust"
+      String[] iSOCountries = Locale.getISOCountries();
+      File[] fileArrListFiles = miuiCustPropDir.listFiles();
+      if (fileArrListFiles != null) {
+          for (File file : fileArrListFiles) {
+              if (file.isDirectory()) {
+                  String name = file.getName();
+                  for (String str : iSOCountries) {
+                      if (str.equalsIgnoreCase(name)) arrayList.add(name);
+                  }
+              }
+          }
+      }
+      return (String[]) arrayList.toArray(new String[0]);
+  }
+  ```
+  This **literally lists the real subdirectories of `/system_ext/etc/cust/` on the flashed firmware** and is what
+  populates `LocalePickerFragment`'s on-screen list by default (`LocalePickerFragment.java:128`,
+  `MiuiInit.getCustVariants()`). By construction, every entry it returns already has a matching on-disk folder, so
+  this source cannot itself present a region to the user that `12.1`'s `.exists()` check would then reject.
+- **The override that can break that guarantee**, `LocalePickerFragment.java:130-133`:
+  ```java
+  String[] showDefaultRegions = MiuiCustomizeUtil.getShowDefaultRegions();
+  if (showDefaultRegions != null && showDefaultRegions.length > 0) {
+      custVariants = showDefaultRegions;
+  }
+  ```
+  `MiuiCustomizeUtil.getShowDefaultRegions()` is Provision's **own** utility class (not the framework
+  `miui.util.CustomizeUtil` used in 12.1 — a different class with a similar name, confirmed by package:
+  `com/android/provision/MiuiCustomizeUtil.java:57-63`):
+  ```java
+  public static String[] getShowDefaultRegions() {
+      List stringArray;
+      if (IS_CUSTFEATURE_ENABLE && (stringArray = HyperOSCustFeatureResolve.getStringArray("config_show_default_regions")) != null && stringArray.size() > 0) {
+          return (String[]) stringArray.toArray(new String[stringArray.size()]);
+      }
+      return getStringArrayRes(R.array.config_show_default_regions);
+  }
+  ```
+  This can substitute a **different** list than the real on-disk scan — either a cust-feature-resolve-served array
+  (`config_show_default_regions`, backed by `HyperOSCustFeatureResolveServer`/`CustFeatureResolveHelper`, which reads
+  `cust_features.xml` from `/mi_ext/product/etc/cust_features` or `/mi_ext/product/opcust` —
+  `jadx_src/miui-services/sources/com/miui/server/custfeatureresolve/CustFeatureResolveHelper.java:36-37`, confirmed
+  by direct read, a firmware/`mi_ext`-partition config file, not a hardware fuse), or a **compiled APK resource
+  array** (`R.array.config_show_default_regions`). **In this specific Provision.apk build, that resource array is
+  empty** (`jadx_src/com.android.provision.withres/resources/res/values/arrays.xml:152-153`:
+  `<array name="config_show_default_regions"></array>`), so on *this* build the override never actually fires and
+  the real on-disk-scan list (`MiuiInitServer.getCustVariants()`) is what's shown — meaning, for this exact decompiled
+  APK, the picker cannot currently present a region absent from `/system_ext/etc/cust/`. **But the mechanism by
+  which a stale/mismatched list *could* be shown is real and present in the code**: if `config_show_default_regions`
+  (cust-feature-resolve-served, or a differently-built APK's non-empty resource array) names a region whose
+  `/system_ext/etc/cust/<code>/` folder is missing on a given flashed firmware (exactly the shape of a CN-hardware +
+  Intl-firmware cross-flash, or any firmware/cust-partition mismatch), the user *can* select it, `12.1`'s
+  `miuiCustVariantDir.exists()` check *will* then evaluate `false` for it — **and, as 12.1 showed, Provision's own
+  observer callback discards that result and proceeds anyway, with no dialog.** This is a real, confirmed,
+  code-level reconciliation of why this specific mechanism — even though it is live and does fire — cannot be the
+  thing painting the on-screen "Unsupported software" dialog: **its only visible effect, by the code as written, is
+  silent (log line `"skip, cust variant[...] is empty"` or a no-op continue — no UI).**
+
+### 12.6 Central question, answered explicitly: hardware-fused vs. firmware/software-side, for every property in both mechanisms this report has ever found
+
+| Property / signal | Where read | Hardware (fused, survives reflash) or Software/firmware (changes with reflash)? | Evidence |
+|---|---|---|---|
+| `ro.boot.lock_region` | `SystemServerImpl.isLockRegion()` (§8) | **HARDWARE.** | `ro.boot.*` prefix = sourced from bootloader/kernel cmdline, populated before `init`/`zygote` even starts (§10 Step 4). Confirmed absent from every prop/file in this repo's extracted `system`/`vendor`/`product`/`system_ext` tree (§8) — i.e. not shipped by any image this project (or a cross-flash) touches. This is the per-unit fuse/cmdline token behind Xiaomi's CN↔Global hard-lock. |
+| `ro.miui.customized.region` | `SystemServerImpl.isLockRegion()` (§8) | **SOFTWARE/firmware.** | Explicitly listed in `system_ext/etc/cust_prop_white_keys_list:14` (§8) — a cust-partition-style property whitelisted for the `system_ext` partition; its value is whatever the *currently flashed* ROM/cust package declares. Changes on reflash. |
+| `ro.secureboot.lockstate` | `SystemServerImpl.enforceVersionPolicy()` (§8) | **HARDWARE/bootloader-state**, with a caveat. | This is the bootloader's own OEM fastboot-lock flag (not a `ro.boot.*`-prefixed property by name, but functionally equivalent: it reflects the physical unit's `fastboot oem lock/unlock` state, which is not stored in or altered by flashing `system`/`vendor`/`product`/`system_ext` images — only by a separate bootloader-level lock/unlock command). It gates the *other two* region checks in `enforceVersionPolicy()`, not the WATU/`isLockRegion()` check. |
+| `ro.product.mod_device` → `Build.IS_INTERNATIONAL_BUILD` / `Build.IS_GLOBAL_BUILD` | `LocalePickerState.isAvailable()`, `LocalePickerFragment`, `CustomizeUtil.getMiuiCustVariantDir()`, dozens of other gates (this update, §12.1-12.2) | **SOFTWARE/firmware.** | `jadx_src/miui-framework/sources/miui/os/Build.java:136-137`: `IS_INTERNATIONAL_BUILD = SystemProperties.get("ro.product.mod_device", "").contains("_global")`, `IS_GLOBAL_BUILD = ...endsWith("_global")`. `ro.product.mod_device` is an ordinary build-fingerprint-style property populated from the flashed build's own `build.prop`-equivalent, not `ro.boot.*`/cmdline-sourced. Reflashing a different build changes this value — it describes the firmware, not the unit. |
+| `ro.miui.has_cust_partition` → `Build.HAS_CUST_PARTITION` | `CustomizeUtil.getMiuiCustomizedDir()`/`getMiuiCustVariantFile()` | **SOFTWARE/firmware.** | A plain `SystemProperties.getBoolean` with no `ro.boot.*` prefix; a build-layout flag set by whichever firmware image is flashed, not a hardware fuse. |
+| `/system_ext/etc/cust/<country-code>/` existence (`CustomizeUtil.getMiuiCustVariantDir(true).exists()`) | `MiuiInitServer.InitCustEnvironmentTask.initCustEnvironment()` (§12.1, the real check this update found) | **SOFTWARE/firmware.** | `/system_ext` is literally one of the four partitions (`system`/`vendor`/`product`/`system_ext`) this project's own repack work reads and re-signs. The directory's contents are firmware data — they are whatever the currently-flashed image's `system_ext` partition contains, and would differ completely if a different region/variant build (or a cross-flashed firmware) were flashed onto the same physical unit. Nothing about this path is hardware-fused. |
+| `/system_ext/etc/cust/` directory listing (`MiuiInitServer.getCustVariants()`) | `LocalePickerFragment.onCreate()` (§12.5) | **SOFTWARE/firmware.** | Same partition as above — a live `File.listFiles()` call against the flashed `system_ext` image. |
+| `config_show_default_regions` cust-feature-resolve value | `MiuiCustomizeUtil.getShowDefaultRegions()` (Provision) → `HyperOSCustFeatureResolveServer`/`CustFeatureResolveHelper` (§12.5) | **SOFTWARE/firmware.** | `CustFeatureResolveHelper.java:36-37`: backing files are `/mi_ext/product/etc/cust_features/cust_features.xml` and `/mi_ext/product/opcust/...` — the `mi_ext`/`product` partitions, firmware-shipped feature-config data, not a hardware fuse. |
+| `config_show_default_regions` compiled APK resource array (fallback) | `MiuiCustomizeUtil.getShowDefaultRegions()` (Provision), `R.array.config_show_default_regions` | **SOFTWARE** (APK-build-time, even more clearly so). | Compiled directly into `Provision.apk`'s `resources.arsc` at build time (`res/values/arrays.xml:152-153`, empty in this build) — bundled with the app, not read from hardware at all. |
+
+**Bottom line for the central question:** across **every** region/version/compatibility-style check this entire
+report has found in any session — both the already-confirmed, architecturally-incompatible-with-a-Setup-Wizard-screen
+`SystemServerImpl.enforceVersionPolicy()`/`isLockRegion()` mechanism (§8-10) and this update's newly-traced, live,
+Provision-OOBE-hosted `MiuiInitServer.initCustEnvironment()`/cust-directory-existence mechanism (§12.1-12.5) — there
+are only **two** properties anywhere that are genuinely hardware-side and survive a reflash of `system`/`vendor`/
+`product`/`system_ext`: `ro.boot.lock_region` (bootloader-cmdline-sourced, per-unit) and, with the caveat noted above,
+`ro.secureboot.lockstate` (bootloader fastboot-lock state, not partition content). **Every other signal in both
+mechanisms — all of §12's newly-traced chain included — is firmware/software-side**: either a `system_ext`/`mi_ext`/
+`product`-partition file or directory, a build-fingerprint property sourced from the flashed build's own `build.prop`,
+or a resource compiled into an APK. None of §12's chain reads anything AVB/vbmeta/verified-boot/signature/
+rollback-index-related, exactly as every prior section already found for Provision and SetupWizard.
+
+### 12.7 Verdict
+
+**(c) — still INCONCLUSIVE on "what paints the dialog," but narrowed with new, real findings:**
+- **Confirmed new finding, with exact code:** Provision's own OOBE *does* run a real, live, firmware-data-driven
+  check of whether the user's selected region exists in this build's `/system_ext/etc/cust/` directory
+  (`MiuiInitServer.InitCustEnvironmentTask.initCustEnvironment()`, §12.1), and this check's pass/fail result is a
+  purely software/firmware-side signal (§12.6) — never hardware-fused, and never AVB/verified-boot/signature-related.
+- **Confirmed new finding, with exact code:** that check's result is **discarded** by
+  `LocalePickerFragment.mMiuiInitObserver.initDone(boolean z)` (§12.1) — the `z` parameter is never read — so
+  Provision's own OOBE code, as decompiled, cannot be the thing painting an `AlertDialog` with the
+  "Unsupported software" text after region selection: there is no branch, anywhere in the traced path
+  (`setLocale()` → Binder call → `InitCustEnvironmentTask` → `initDone()` → `DelayTask` → `finishSetup()`), that
+  reads this result and shows any dialog. `DefaultActivity`'s state machine also inserts no extra validation state
+  between `LocalePickerState` and `ZonePickerState` (§12.2).
+- **Searched and ruled out, specifically for this update:** every dynamic `getIdentifier()` call site in the full
+  Provision decompile (§12.3, none reaches the mismatch resource names, by literal or variable argument);
+  `MiuiInitServer.deletePackagesByRegion()` and `EnableStateManager` for any mismatch flag/Settings key/ContentProvider
+  row a later screen could read (§12.4, none exists); every `AlertDialog.Builder` call site in
+  `com.android.provision` (§12.2, none is this screen).
+- **What remains unexplained:** the owner's specific real-device account — an `AlertDialog`-style screen appearing
+  *inside* the live Provision process, right after region selection, with an ANR/auto-restart behavior proving a
+  live app process — still has no corresponding code path in this repo's decompile of Provision.apk. The one live,
+  software-side mismatch signal this update found and fully traced (§12.1) evaporates silently rather than
+  surfacing any UI. Two possibilities, neither provable from static analysis alone: **(a)** the real device is
+  running a different build of `Provision.apk` than the one in this repo's `jadx_src/com.android.provision.withres`
+  (e.g. a China-flavor or different-region build where `mMiuiInitObserver.initDone()` — or a sibling class not
+  present in this decompile — does branch on `z` and show a dialog using the otherwise-dead `software_version_mismatch`
+  resource, which would also finally explain why that resource exists in the resource table at all); **(b)** a
+  component genuinely outside this repo's current decompile set (a CN-flavor Provision build, or a class stripped
+  from this Intl/Global dex but still present in resources.arsc) is responsible. **Both are named, not guessed at
+  random** — they follow directly from this update's finding that the dead `software_version_mismatch` string and
+  the live-but-silently-discarded region check sit right next to each other in the same package, which is
+  circumstantially the strongest link found in this entire investigation, even though no call site connecting them
+  was found. What would resolve this: pulling and decompiling-with-resources the **China-flavor** build of
+  `Provision.apk` (if one exists in whatever source the owner's cross-flashed Intl image came bundled alongside, or
+  from a separate CN retail firmware package) and repeating this exact §12.1-12.3 trace against it, specifically
+  checking whether its `mMiuiInitObserver`-equivalent class reads the `initDone(boolean)` parameter.
+
+## 13. Update 2026-12-27 (continued): HyperOS1/Android14 OS1.0.2.0 IN-variant comparison — the actual firmware flashed on the owner's test device
+
+**Why this update exists:** every prior section (1-12) analyzed `flame_in_global_images_OS3.0.303.0.WGUINXM_20261010.0000.00_16.0_in_a8222f7a67.tgz`
+(HyperOS3, Android 16, Oct 2026) — this project's own CI target, downloaded from the default `firmware_url` baked
+into `.github/workflows/lab.yml`. The owner's actual physical test device was **never** flashed with that build. It
+was flashed with a much older, separate firmware: `flame_in_global_images_OS1.0.2.0.UGUINXM_20241216.0000.00_14.0_in_efb97b7c6e.tgz`
+(HyperOS1, Android 14, Dec 2024), present locally only as a file in `C:\Users\mujica\Pictures\flame\` — never
+downloaded, unpacked, or decompiled in this repo until now. This update pulls and decompiles the two components
+sections 8-12 already fully characterized for OS3 (`Provision.apk`, `system_ext/framework/miui-services.jar`) —
+but from this OS1 build — and compares them directly, to test the hypothesis that OS1's *implementation* of the
+region-mismatch check differs from OS3's even if the underlying *condition* (hardware `lock_region`/`hwc` fuse vs.
+firmware-declared region) is the same.
+
+### 13.1 Firmware acquisition and unpacking — same CI pipeline as every prior section, unmodified
+
+This project's firmware-unpack pipeline (`ci/prep_mount.sh` → `ci/apks_job.sh`/`ci/jadx_job.sh`, run on
+`ubuntu-latest` via `.github/workflows/lab.yml`'s `mode=apks` job) downloads its input over HTTPS with `aria2c`, so
+the **local** OS1 `.tgz` file could not be fed to it directly. Rather than invent a new extraction method (and
+rather than install anything new on this Windows box — no WSL distro and no 7-Zip with ext4/EROFS support are
+present here, confirmed before going any other route), the original public OTA URL for this exact build was
+located and verified byte-for-byte against the local file before use:
+```
+https://bkt-sgp-miui-ota-update-alisgp.oss-ap-southeast-1.aliyuncs.com/OS1.0.2.0.UGUINXM/flame_in_global_images_OS1.0.2.0.UGUINXM_20241216.0000.00_14.0_in_efb97b7c6e.tgz
+```
+`curl -sI` against that URL returned `Content-Length: 5881793361`, `ETag: "03BC8C2A25D2B857FC80A16A2B514B18-400"` —
+and `os.path.getsize()` on the local file `C:\Users\mujica\Pictures\flame\flame_in_global_images_OS1.0.2.0.UGUINXM_20241216.0000.00_14.0_in_efb97b7c6e.tgz`
+is **5,881,793,361 bytes**, an exact match. This is the same file, reachable by this project's existing CI
+pipeline exactly as-is, so **no CI script, workflow file, or `analysis/apks_list.txt` entry was modified** — the
+existing `mode=apks` job (`ci/apks_job.sh`, which already lists
+`system_ext|/priv-app/Provision/Provision.apk` and `system_ext|/framework/miui-services.jar` at
+`analysis/apks_list.txt:10` and `:38`) was dispatched unchanged, only with this different `firmware_url` input:
+```
+gh workflow run lab.yml -f mode=apks -f firmware_url="https://bkt-sgp-miui-ota-update-alisgp.oss-ap-southeast-1.aliyuncs.com/OS1.0.2.0.UGUINXM/flame_in_global_images_OS1.0.2.0.UGUINXM_20241216.0000.00_14.0_in_efb97b7c6e.tgz"
+```
+Run `52066339341` completed in 5m58s. `prep_mount.sh`'s `simg2img`/`lpunpack`/mount sequence worked unchanged on
+this older build (`mounted mi_ext/odm/product/system/system_ext/vendor/vendor_dlkm (erofs)` — same partition
+layout, same dynamic-partition/`super.img` scheme as OS3). Both target files copied successfully:
+```
+copied system_ext/priv-app/Provision/Provision.apk 17694960
+copied system_ext/framework/miui-services.jar 7978423
+```
+(11 other `apks_list.txt` entries reported `MISSING` on this build — expected, since several OS3-era packages
+such as `HyperPhone`, `PowerKeeper`, `AppFinder`, `MiIntentResolver` don't exist on this ~2-year-older image; this
+does not affect either target file.)
+
+**Mistake made and corrected during this update, disclosed for the record:** the artifact-fetch convenience script
+`ci/fetch_art.ps1` extracts its tar into the **repository root** regardless of its `-Dest` parameter (`tar -xzf
+"dl\${Name}_art\$Tar" -C .`, hard-coded to `.`, confirmed by reading the script). Running it against this OS1
+artifact briefly overwrote the existing `apks_out/` working tree (itself gitignored, never committed, populated by
+the OS3-firmware CI pulls every prior section depends on) with this OS1 pull's same-path files. This was caught
+immediately (file sizes/timestamps checked right after), the OS1 files were copied out to `cmp_os1/apks_out_os1/`
+from that temporary state before anything further happened, and `apks_out/` was then restored by re-running
+`mode=apks` with the **original OS3** `firmware_url` and re-extracting that artifact over it — verified fixed by
+confirming `apks_out/apk/system_ext/framework/miui-services.jar` is back to exactly **12,585,410 bytes**, matching
+`analysis/BUILD_MANIFEST.md:52`'s already-recorded original size for this exact file. No file under `apks_out/`,
+`jadx_src/`, `bundle/`, or any other existing project artifact was left in a modified state; this report's new
+material and the OS1 extraction both live only under the new `cmp_os1/` directory, as the task required.
+
+Final working layout for this update (all new, nothing under existing `apks_out/`/`jadx_src/`/`bundle/`/`out/`):
+```
+cmp_os1/
+  apks_out_os1/apk/system_ext/priv-app/Provision/Provision.apk     17,694,960 bytes  sha256 0e0626c3...6d66fda1c
+  apks_out_os1/apk/system_ext/framework/miui-services.jar           7,978,423 bytes  sha256 82121f02...6d3d6f287
+  jadx_src/com.android.provision.os1.withres/     (jadx, WITH resources, exit=3 "finished with errors" — normal)
+  jadx_src/miui-services.os1/                      (jadx, WITH resources, exit=3 "finished with errors" — normal)
+  apks_job_log.txt   (full CI log of the OS1 pull)
+```
+Both decompiles were run **without** `--no-res` — i.e. not `ci/jadx_job.sh`'s own convention, deliberately, for the
+same reason sections 2 and 6 already had to override it: a `--no-res` cache hides `resources.arsc`/`strings.xml`
+content this comparison needs. `com.android.provision.os1.withres/resources/res/values/strings.xml` (96,357 bytes)
+and `miui-services.os1/sources/...` both populated correctly, confirming this was a real with-resources decompile.
+
+### 13.2 Package identity confirmed unchanged
+
+`cmp_os1/jadx_src/com.android.provision.os1.withres/resources/AndroidManifest.xml:3-10`:
+```xml
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    android:sharedUserId="android.uid.system"
+    android:versionCode="34"
+    android:versionName="14"
+    android:compileSdkVersion="34"
+    android:compileSdkVersionCodename="14"
+    package="com.android.provision"
+    platformBuildVersionCode="34"
+    platformBuildVersionName="14">
+```
+Same package name (`com.android.provision`), same `sharedUserId="android.uid.system"` as the OS3 build (section 1);
+`versionName` is `"14"` here vs. `"16"` on OS3 — tracking the platform SDK level (Android 14 vs. 16), not a
+meaningfully different package identity. The Chinese app label is confirmed identical too —
+`cmp_os1/jadx_src/com.android.provision.os1.withres/resources/res/values-zh-rCN/strings.xml:58`:
+`<string name="app_name">开机引导</string>` — exactly matching the owner's real-device OOBE screenshot/description
+("开机引导" process, ANR'd and auto-restarted by rapid-tapping). The `software_version_mismatch`/
+`software_account_mismatch` strings exist in this build too, byte-identical text, in both the default and
+`zh-rCN` resource tables (`res/values/strings.xml:797-800`, `res/values-zh-rCN/strings.xml:698-699`:
+`软件版本不匹配` / `该设备与软件版本不匹配，有不可知风险，请联系经销商解决。` — the exact owner-reported title/body). This confirms the dead
+resource sections 2-4 found on OS3 was not a one-off of that specific build; it has existed, unused, since at
+least this Dec-2024 build.
+
+### 13.3 `SystemServerImpl`/`enforceVersionPolicy()` — a REAL, CONCRETE difference found: the OS3 `isLockRegion()`/WATU unconditional check **does not exist at all** in this OS1 build
+
+This is the central finding of this update. Quoted in full,
+`cmp_os1/jadx_src/miui-services.os1/sources/com/android/server/SystemServerImpl.java:94-99,223-265`:
+```java
+public SystemServerImpl() {
+    PackageManagerServiceStub.get();
+    if ("file".equals(SystemProperties.get("ro.crypto.type")) || "trigger_restart_framework".equals(SystemProperties.get("vold.decrypt"))) {
+        enforceVersionPolicy();
+    }
+}
+...
+private static void rebootIntoRecovery() {
+    BcbUtil.setupBcb("--show_version_mismatch\n");
+    SystemProperties.set("sys.powerctl", "reboot,recovery");
+}
+
+private static boolean isGlobalHaredware() {
+    String country = SystemProperties.get("ro.boot.hwc");
+    if ("CN".equals(country)) {
+        return false;
+    }
+    if (country != null && country.startsWith("CN_")) {
+        return false;
+    }
+    return true;
+}
+
+private static void enforceVersionPolicy() {
+    String country;
+    String product = SystemProperties.get("ro.product.name");
+    boolean isIndiaBuild = SystemProperties.get("ro.product.mod_device", "").contains("_in");
+    String[] DPC_DLC_WHITE_LIST = {"air", "air_", "fire", "fire_", "gold", "gold_", "zircon", "zircon_", "chenfeng", "chenfeng_", "garnet", "garnet_", "ruan", "ruan_", "breeze", "breeze_", "beryl", "beryl_", "citrine", "citrine_", "flame", "flame_", "amethyst", "amethyst_"};
+    if (!"locked".equals(SystemProperties.get("ro.secureboot.lockstate"))) {
+        Slog.d(TAG, "enforceVersionPolicy: device unlocked");
+        return;
+    }
+    for (String p : DPC_DLC_WHITE_LIST) {
+        if ((p.equals(product) || (product != null && p.endsWith("_") && product.startsWith(p))) && (country = SystemProperties.get("ro.boot.hwc")) != null && (country.startsWith("India") || country.startsWith("IN"))) {
+            if (!isIndiaBuild) {
+                Slog.e(TAG, "IN hardware can't run Global build; reboot into recovery!!!");
+                rebootIntoRecovery();
+            } else {
+                Slog.d(TAG, "enforceVersionPolicy:no in device");
+                return;
+            }
+        }
+    }
+    if (isGlobalHaredware()) {
+        Slog.d(TAG, "enforceVersionPolicy: global device");
+    } else if (Build.IS_INTERNATIONAL_BUILD) {
+        Slog.e(TAG, "CN hardware can't run Global build; reboot into recovery!!!");
+        rebootIntoRecovery();
+    }
+}
+```
+A whole-decompile grep of `cmp_os1/jadx_src/miui-services.os1/sources/**/*.java` for `lock_region`, `isLockRegion`,
+and `WATU` — the exact three identifiers that pinpointed the OS3 mechanism in section 8 — returns **zero matches,
+anywhere in this build**. The method `isLockRegion()` and the `ro.boot.lock_region`/`ro.miui.customized.region`
+comparison it implements on OS3 **do not exist in this OS1.0.2.0 (Android 14, Dec 2024) build's `SystemServerImpl`
+at all.** This is not a different implementation of the same check — it is the complete absence of that check.
+What this OS1 build has instead, inside the very same `enforceVersionPolicy()` method name, is **two older, narrower
+checks** that predate the WATU mechanism:
+- `isGlobalHaredware()`/`Build.IS_INTERNATIONAL_BUILD`: a CN-vs-Global hardware check, reading `ro.boot.hwc`
+  (hardware-side, matching the `ro.boot.*` cmdline-sourced pattern already established as hardware-fused in §12.6)
+  instead of OS3's `ro.boot.lock_region`.
+- The `DPC_DLC_WHITE_LIST`/India check: a narrow, device-model-gated (`ro.product.name` against a fixed list that
+  happens to include `"flame"`/`"flame_"` — this exact device) IN-hardware-vs-Global-build check, reading
+  `ro.boot.hwc` for an `"India"`/`"IN"`-prefixed value.
+
+**The decisive structural difference, and the one that resolves the real-device contradiction left open by §8-12:**
+in OS3, the `isLockRegion()`/WATU branch runs **unconditionally**, before the `ro.secureboot.lockstate` gate (section
+8's exact finding, re-confirmed unchanged in this repo). In this OS1 build, by contrast, **the bootloader-lock check
+is the very first statement of `enforceVersionPolicy()` itself** (`SystemServerImpl.java:244-247`):
+```java
+if (!"locked".equals(SystemProperties.get("ro.secureboot.lockstate"))) {
+    Slog.d(TAG, "enforceVersionPolicy: device unlocked");
+    return;
+}
+```
+**Every single check this OS1 build's `enforceVersionPolicy()` contains — both the India/DPC-DLC check and the
+CN-vs-Global check — is gated behind this one early return. There is no unconditional branch of any kind in this
+build, unlike OS3.** On an **unlocked bootloader** — which is exactly what the owner's real test device has
+(stated directly in this task's own framing: "CN-region hardware, unlocked bootloader") — this function logs
+`"enforceVersionPolicy: device unlocked"` and returns on its very first conditional, before reaching either the
+India check or the CN/Global check, and therefore **before `rebootIntoRecovery()`/`BcbUtil`/the BCB write can be
+reached by any path in this build, under any region/hardware combination.** `rebootIntoRecovery()` and `BcbUtil`
+themselves are byte-for-byte the same mechanism as OS3's (`cmp_os1/jadx_src/miui-services.os1/sources/com/android/server/BcbUtil.java`,
+identical `uncrypt`-socket/BCB-write/`ctl.start=setup-bcb` logic, confirmed by direct comparison against section 8's
+quote) — it is only the **gating condition around the whole function** that changed.
+
+**This directly explains the owner's real-world observation of their actual OS1 device, with code, not inference:**
+a full, normal HyperOS boot animation (not recovery's), a fully-booted system with working Gboard and Google Search
+already configured, and reaching Provision's OOBE screens — all consistent with `system_server` on this build
+**never writing a BCB command or rebooting into recovery at all**, because `enforceVersionPolicy()` returns at its
+very first line on this device's unlocked bootloader, for every one of this build's checks. The owner's
+cross-flash pattern ("CN hardware + any Intl-family firmware = this block, always" vs. "Intl hardware + different
+Intl sub-variants = never this block") describes the *condition* `isLockRegion()`/WATU implements on OS3 — but that
+specific mechanism is architecturally incapable of firing on the actual OS1 build flashed onto this device, because
+it was not written yet.
+
+### 13.4 Provision's own OOBE region-check path (§12's `MiuiInitServer`/`LocalePickerFragment` mechanism) — confirmed UNCHANGED between OS1 and OS3, result still discarded
+
+Repeated §12.1's exact trace against this OS1 decompile. `LocalePickerFragment.setLocale()`
+(`cmp_os1/jadx_src/com.android.provision.os1.withres/sources/com/android/provision/fragment/LocalePickerFragment.java:304-313`):
+```java
+public void setLocale(String str) {
+    showMiuiInitingDialog();
+    PreferenceManager.getDefaultSharedPreferences(this.mActivity).edit().putString("pref_selected_locale", str).apply();
+    Log.v("LocalPickerFragment", "setLocale locale = " + str);
+    Utils.recordCountryCodeOnce(str);
+    if (MiuiInit.initCustEnvironment(str, this.mMiuiInitObserver)) {
+        return;
+    }
+    Log.w("LocalPickerFragment", "involke initCustEnvironment failed");
+}
+```
+The observer, same file, lines 111-119:
+```java
+private IMiuiInitObserver mMiuiInitObserver = new IMiuiInitObserver.Stub() {
+    public void initDone(boolean z) throws RemoteException {
+        Log.v("LocalPickerFragment", "mMiuiInitObserver initDone");
+        if (LocalePickerFragment.this.mDelayTask == null) {
+            LocalePickerFragment.this.mDelayTask = new DelayTask();
+            LocalePickerFragment.this.mDelayTask.executeOnExecutor(AsyncTask.THREAD_POOL_EXECUTOR, new Void[0]);
+        }
+    }
+};
+```
+**Identical shape to OS3's version, down to the unused `z` parameter.** `finishSetup()` (lines 325-354) runs
+unconditionally after the `DelayTask`, same as OS3: no dialog, `setResult(-1)`, `finish()`. On the `system_server`
+side, `MiuiInitServer.initCustEnvironment()`/`InitCustEnvironmentTask`
+(`cmp_os1/jadx_src/miui-services.os1/sources/com/miui/server/MiuiInitServer.java:94-132,147-...,254-271,282-...`)
+is structurally the same Binder-call → background-`Thread` → `iMiuiInitObserver.initDone(ret)` pattern as OS3's
+(`InitCustEnvironmentTask.run()` at line 104-112 calls `iMiuiInitObserver.initDone(ret)` at line 109, exactly the
+same discarded-boolean shape as §12.1's quote). **So this question from the task is answered explicitly: no, this
+OS1 build's Provision region/locale-picker flow does NOT branch on the `MiuiInitServer`-equivalent's result any
+differently than OS3 — both builds discard it identically.** This part of the OOBE mismatch-signal story is
+unchanged between the two firmware versions; the difference this update found is entirely in `SystemServerImpl`,
+not in Provision's own code.
+
+### 13.5 Verdict
+
+**(a) CONFIRMED a real, concrete implementation difference between OS1.0.2.0 (Android 14, Dec 2024) and
+OS3.0.303.0 (Android 16, Oct 2026) — but the difference is the opposite shape from the task's framing, and it
+resolves the architectural contradiction differently than hypothesized:**
+
+- **Not found:** an OS1 implementation that shows an in-system `Activity`/`AlertDialog` after a normal boot, or
+  that gates the region/mismatch check behind a post-AMS boot-phase callback. `enforceVersionPolicy()` in OS1 is
+  called from exactly the same place as OS3 — `SystemServerImpl`'s constructor, itself invoked from the same
+  `SystemServerStub.get()` → `MiuiServicesRouter.init()` → literal first line of `SystemServer.main()` chain
+  §10 already traced line-by-line for OS3 — so wherever this function fires in OS1, it fires at the exact same
+  architecturally-pre-AMS/pre-PMS/pre-WMS point as OS3. **Whatever a real device running this OS1 build shows
+  mid-OOBE, it is not this function reaching UI code: no AMS exists at that point on this build either.**
+- **Found instead, the real difference:** OS1.0.2.0 (Android 14, Dec 2024) **does not yet contain** the
+  `isLockRegion()`/WATU unconditional check that OS3.0.303.0 (Android 16, Oct 2026) has — zero occurrences of
+  `lock_region`/`isLockRegion`/`WATU` anywhere in this build's `miui-services.jar`. Every check OS1's
+  `enforceVersionPolicy()` does contain is gated behind `"locked".equals(ro.secureboot.lockstate)`, with no
+  exception — unlike OS3, where the WATU check alone bypasses that gate. **On the owner's actual device
+  (unlocked bootloader), this function is a complete no-op on this OS1 build: it logs one line and returns before
+  reaching any check, any BCB write, or any reboot.** This is a materially different, and more complete, answer
+  than "same condition, different UI": on this specific firmware, with this specific bootloader state, the
+  mechanism this whole report traced for OS3 **cannot execute its body at all.**
+- **Confirmed unchanged between the two builds:** Provision's own OOBE region-check
+  (`MiuiInitServer.initCustEnvironment()` → `LocalePickerFragment.mMiuiInitObserver.initDone(boolean)`) is
+  structurally identical in both builds and discards its result identically in both — this is not where the
+  difference lives.
+- **What remains unresolved, stated precisely:** this update conclusively rules the OS3-style `SystemServerImpl`
+  mechanism **out** as the source of the owner's real OS1-device "软件版本不匹配"/ANR'd-开机引导 observation (it
+  cannot fire with this build's code and this device's unlocked-bootloader state), and conclusively rules
+  Provision's own traced OOBE code path out too (identical, dead-end discard, same as §12 found for OS3). Both of
+  the two concrete, code-level mechanisms this entire report series has found are now eliminated **for the actual
+  firmware and device state the owner is really running.** The owner's real screen therefore still has no
+  corresponding code path identified in either `com.android.provision` or `system_ext/framework/miui-services.jar`
+  on this OS1.0.2.0 build, in this update or any prior one. No changelog, release note, or code comment explaining
+  *why* Xiaomi added the `isLockRegion()`/WATU mechanism between these two builds was found in either decompile
+  (neither jar/apk carries changelog-style comments; this is a binary-only firmware pull, not a source tree with
+  commit history) — this cannot be answered from what this repo has.
+
+### 13.6 Housekeeping
+
+Per this task's scope: nothing under the existing `apks_out/`, `jadx_src/`, `bundle/`, `out/`, or any other
+established project artifact was left modified — the one accidental overwrite (§13.1) was caught and reverted by
+re-pulling OS3 through the same unmodified CI job before this report was finalized. The OS1 extraction and
+decompile live entirely under the new `cmp_os1/` directory. The large extracted/decompiled trees
+(`cmp_os1/apks_out_os1/`, `cmp_os1/jadx_src/`) are **not** committed to git (matching this repo's own
+"CI scripts and recipes only. No firmware is stored in this repository" rule, and `apks_out/`'s existing
+`.gitignore` precedent) — only this report section and a short manifest of what was extracted
+(`cmp_os1/MANIFEST.md`: source URL, byte sizes, SHA-256 hashes, jadx exit codes) are committed.

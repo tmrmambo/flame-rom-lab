@@ -1,0 +1,79 @@
+Excerpts from cmp_os1/jadx_src/com.android.provision.os1.withres/sources/com/android/provision/activities/DefaultActivity.java
+(OS1.0.2.0 / Android 14 / Dec 2024 build -- the firmware actually flashed on the owner's test device)
+Pulled for section 16 of analysis/reports/firmware_repack/setup_wizard_unsupported_software_check.md.
+The full file is not committed (matches this repo's existing jadx_src/ .gitignore convention); only this excerpt is.
+
+---- DefaultActivity.onCreate(), lines 148-151: sets the exemption flag ----
+        boolean z = true;
+        if (Utils.checkVersionConsistent() && "parallel_import_properties".equals(MisysUtils.MisyReadFile("/mnt/vendor/persist/stability/", MisysUtils.getPowerRecordFilePersist().getName()))) {
+            Utils.VERSION_CHECK_TAG = 1;
+        }
+
+---- DefaultActivity.StateMachine.init(), lines 1554-1618: the state-machine wiring that inserts VersionCheckState ----
+        private void init() {
+            ...
+            State stateCreate = State.create("StartupState");
+            State targetClass = State.create("LanguageState").setTargetClass(LanguagePickerActivity.class);
+            State targetClass2 = State.create("ZonePickerState").setTargetClass(ZonePickerActivity.class);
+            State targetClass3 = State.create("InputMethodState").setTargetClass(InputMethodActivity.class);
+            State className = State.create("WifiState").setPackageName("com.android.settings").setClassName("com.android.settings.wifi.WifiProvisionSettingsActivity");
+            ...
+            State targetClass14 = State.create("LocalePickerState").setTargetClass(LocalePickerActivity.class);
+            State targetClass15 = State.create("VersionCheckState").setTargetClass(VersionCheckActivity.class);
+            State targetClass16 = State.create("AccountCheckState").setTargetClass(AccountCheckActivity.class);
+            State stateCreate4 = State.create("GlobalAccountState");
+            ...
+            addState(stateCreate);
+            setNextState(stateCreate, targetClass);          // StartupState -> LanguageState
+            addState(targetClass);
+            setNextState(targetClass, targetClass14);        // LanguageState -> LocalePickerState (region/locale picker)
+            addState(targetClass14);
+            setNextState(targetClass14, targetClass2);       // LocalePickerState -> ZonePickerState
+            addState(targetClass2);
+            setNextState(targetClass2, targetClass3);        // ZonePickerState -> InputMethodState
+            addState(targetClass3);
+            if (EnterpriseManagerStub.ENTERPRISE_ACTIVATED) {
+                setNextState(targetClass3, targetClass10);   // (enterprise-activated devices skip to TermsState; unrelated to this build's normal consumer path)
+            } else if (Utils.isNewGlobalOOBE()) {             // true: Build.IS_INTERNATIONAL_BUILD
+                if (Utils.checkVersionConsistent() && Utils.VERSION_CHECK_TAG != 1) {
+                    setNextState(targetClass3, targetClass15);   // InputMethodState -> VersionCheckState  <-- THE INSERTED STATE
+                    addState(targetClass15);
+                    setNextState(targetClass15, className);      // VersionCheckState -> WifiState (com.android.settings), reached only if the user dismisses/escapes VersionCheckActivity
+                    addState(className);
+                    setNextState(className, stateCreate4);
+                    addState(stateCreate4);
+                    setNextState(stateCreate4, targetClass16);
+                    addState(targetClass16);
+                    setNextState(targetClass16, targetClass10);
+                } else {
+                    setNextState(targetClass3, targetClass10);   // normal Intl-build path when the check does not apply / device is exempted
+                }
+            } else {
+                ...
+            }
+
+---- VersionCheckState's own isAvailable(), lines 108-113 ----
+    public static class VersionCheckState extends State {
+        @Override // com.android.provision.activities.DefaultActivity.State
+        public boolean isAvailable(boolean z) {
+            return true;
+        }
+    }
+
+---- com/android/provision/Utils.java:286-288 -- the exact condition ----
+    public static boolean checkVersionConsistent() {
+        return android.os.SystemProperties.get("ro.boot.hwc", "").equals("CN") && Build.IS_INTERNATIONAL_BUILD;
+    }
+
+---- com/android/provision/Utils.java:558-560 ----
+    public static boolean isNewGlobalOOBE() {
+        return Build.IS_INTERNATIONAL_BUILD;
+    }
+
+---- com/android/provision/Utils.java:78 ----
+    public static int VERSION_CHECK_TAG = 0;
+
+Cross-check: this class/state/activity does NOT exist anywhere in the OS3.0.303.0 decompile
+(jadx_src/com.android.provision.withres/) -- confirmed by directory search for "VersionCheck" in that
+tree returning zero matches, and by section 11's own full 28-activity inventory of the OS3 manifest,
+which does not include it.

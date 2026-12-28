@@ -1869,3 +1869,297 @@ resource dump used in §15.3 — are committed as small, non-binary evidence fil
 `apks_out`/`bundle_os1`-shaped download trees this audit produced while fetching it, are **not** committed,
 matching this repo's "CI scripts and recipes only, no firmware stored in this repository" rule and the existing
 `apks_out/`/`bundle/`/`jadx_src/` `.gitignore` precedent.
+
+## 16. Cross-package IPC trace: who does Provision call, who calls/listens for Provision — and the real trigger, found inside Provision.apk itself, never previously enumerated
+
+**Why this update exists:** the owner's hypothesis for this update was that Provision launches some other,
+never-individually-investigated app during the OOBE flow, or some other app launches/monitors Provision, and
+*that* app holds the real check. Sections 1-15 repeated string/resource searches and dead-code traces inside
+`Provision.apk`'s own package (`com/android/provision/*`) but never systematically enumerated **every** outbound
+cross-process call it makes, nor read `DefaultActivity`'s own state-machine wiring for the **OS1.0.2.0**
+build specifically (section 12's wiring quote, and section 13.4's locale-picker re-trace, were both taken from —
+or only re-verified against — pieces of this flow, never the full `init()` state-wiring method on OS1). This update
+does both, as asked, and in the process it supersedes the report's own long-standing "(c) INCONCLUSIVE" verdict:
+**the real trigger was found, and it is not a cross-package call at all — it is a second Activity inside
+`Provision.apk` itself (OS1.0.2.0 build only) that the state machine inserts right after the OOBE's input-method
+step, and it directly titles itself with the exact `software_version_mismatch`/`software_version_mismatch_summary`
+strings sections 2-4/13.2 had called dead.**
+
+All work in this section is against `cmp_os1/jadx_src/com.android.provision.os1.withres/` (OS1.0.2.0, the build
+actually flashed on the owner's device, per section 13) and `cmp_os1/jadx_src/miui-services.os1/`, cross-referenced
+against the project's existing `jadx_src/` (OS3.0.303.0 and the 80+ other already-decompiled packages). No new
+firmware pull was required to find the trigger itself (section 16.2 below); one small manifest cross-check
+(section 16.4) additionally confirms no previously-undecompiled package needs to be pulled to explain it.
+
+### 16.1 Item 1 — exhaustive outbound-IPC enumeration from `com/android/provision/*` (OS1.0.2.0)
+
+Every `startActivity`/`startActivityForResult`/`sendBroadcast`/`sendBroadcastAsUser`/`bindService`/
+`ContentResolver.call`/`ContentResolver.query` call site under
+`cmp_os1/jadx_src/com.android.provision.os1.withres/sources/com/android/provision/**` was enumerated (bundled
+library code under `androidx/`, `miuix/`, `com/google/protobuf/` etc. inside the same dex was excluded — that is
+third-party boilerplate, not Provision's own logic, consistent with how sections 11/15 already scoped "Provision's
+own code"). Calls whose target is Provision's own `ProvisionProvider`/`Settings.Secure|Global|System` (the stock
+Android settings provider, `com.android.providers.settings`, read/written by essentially every app on the system
+and already treated as "generic system plumbing, not a vendor-specific target" by section 8's own classification
+convention) are listed once, grouped, rather than row-by-row, since they are not a vendor/anti-rollback/version
+check target and there are 60+ of them.
+
+**Calls during/immediately after the language → region (`LocalePicker`) → zone → input-method sequence — highest
+priority, per this task's instructions:**
+
+| Call site (file:line) | Mechanism | Target package/component | Data/extras | Notes |
+|---|---|---|---|---|
+| `fragment/LocalePickerFragment.java:313` (`MiuiInit.initCustEnvironment`, traced fully in §12.1/§13.4) | Binder (AIDL, not a `ContentResolver`/`Intent` call, listed for completeness since it is the one real region-check IPC Provision makes here) | `system_server`'s `MiuiInitServer` (`com.miui.server`, in-process framework service, not a separate installed package) | selected locale string + `IMiuiInitObserver` callback | Already fully traced in §12/§13.4: result (`z`/region-exists-on-this-firmware boolean) is received but never read by the callback. Unchanged by this update. |
+| `fragment/LocalePickerFragment.java:350` | `sendBroadcastAsUser` | implicit `android.intent.action.TIMEZONE_CHANGED`, `UserHandle.ALL` | `time-zone` extra | Standard AOSP system broadcast (every app registering for `TIMEZONE_CHANGED` receives it — not vendor-specific; checked against every already-decompiled package's manifest below, §16.4). |
+| `fragment/LanguagePickerFragment.java:477` | `sendBroadcastAsUser` | implicit `android.intent.action.TIMEZONE_CHANGED`, `UserHandle.ALL` | `time-zone` extra | Same AOSP system broadcast, fired from the language-picker step instead (whichever of Language/Locale picker finishes last). |
+| `activities/DefaultActivity.java` **state-machine transition** `InputMethodState → VersionCheckState` (`DefaultActivity.java:1606-1609`, quoted in full in §16.2) | **In-process `Activity` transition inside Provision's own state machine — not a cross-package IPC call of any kind** | `com.android.provision.activities.VersionCheckActivity` (Provision's own package) | none (no Intent extras; the state machine's `startActivityForResult` carries only the generic Wizard-Manager-style bundle every state transition carries) | **This is the actual trigger — see §16.2.** Listed here because it occurs in exactly the position this task asked to check with highest priority (right after region/locale selection, via the zone-picker/input-method steps), even though it turns out not to be IPC to another package at all. |
+
+**Calls elsewhere in Provision's flow — lower priority, listed per this task's instructions:**
+
+| Call site (file:line) | Mechanism | Target package/component | Data/extras |
+|---|---|---|---|
+| `DefaultActivity.java:157` | `sendBroadcastAsUser` | implicit `android.provision.action.PROVISION_START` (declared `<protected-broadcast>` by Provision itself) | none |
+| `DefaultActivity.java:347` / `global/OemPostActivity.java:96` | `sendBroadcastAsUser` | implicit `android.provision.action.PROVISION_COMPLETE` | none |
+| `DefaultActivity.java:1064` / `global/MultiSimSettingsState.java:25` | `sendBroadcastAsUser` | implicit `com.miui.action.SIM_DETECTION` | none |
+| `fragment/TermsFragment.java:69` | `sendBroadcastAsUser` | implicit `com.miui.clause_agreed` | none |
+| `EnableAccessibilityController.java:63-66` | `sendBroadcast` | **explicit** `ComponentName("com.android.settings", "com.android.settings.MiuiSettingsReceiver")`, action `miui.intent.action.START_TALKBACK` | none |
+| `utils/AuraMediator.java:62` | `sendBroadcast` | AOSP DPC-completion-style intent internal to the Aura/enterprise-setup helper flow; not vendor-mismatch-related | n/a |
+| `fragment/CongratulationFragment.java:219` | `ContentResolver.call` | `content://com.miui.cotaservice.provisioned_settings` → package **`com.miui.cotaservice`** (OTA/"system update" service) | method `provisionComplete` |
+| `fragment/CongratulationFragment.java:321` / `utils/ShortcutProviderUtils.java:63` | `ContentResolver.call` | `content://com.miui.home.launcher.settings`, `content://com.miui.home.app.hide` → package **`com.miui.home`** (launcher) | `setScreenCellCount` / `hideApp`\`restoreHiddenApp` |
+| `HomeSearchBarHelper.java:14,65` | `ContentResolver.call` | `content://com.miui.home.launcher.settings/settings` → package **`com.miui.home`** | `android.provider.Settings.System.putString` |
+| `fragment/FontSettingsFragment.java:292` / `utils/FontSettingsUtils.java:30` | `ContentResolver.call` | `content://com.android.thememanager.theme_provider` → package **`com.android.thememanager`** | `getFonts` / `applyFont` |
+| `utils/MiuiDockUtils.java:17,28` | `ContentResolver.call` | `content://com.miui.securitycenter.remoteprovider` → package **`com.miui.securitycenter`** | `getFeatureStatus`/`is_miui_dock_support` |
+| `utils/CarouselUtils.java:184-193` | `ContentResolver.acquireUnstableContentProviderClient`+`.call` | ad-carousel content provider (resolved from a server-fetched carousel config URI at runtime; not a fixed Xiaomi package at compile time) | carousel-specific |
+| `Utils.java:566-569` (`getTrustonicSetupIntent`) | `startActivityForResult` with **explicit `setPackage`** | **`com.trustonic.telecoms.setup`** | Wizard-Manager-style bundle |
+| `fragment/InputMethodFragment.java:294`, `fragment/OtherSettingsFragment.java:344,511,530,548` etc. | `startActivityAsUser` | implicit `android.intent.action.VIEW`-style license/IME-settings intents (resolved by the platform to whatever handles them; not a single fixed package) | n/a |
+| `TimeReceiver.java:18` | `startActivityAsUser` | Provision's own `activities.*` (self-package) | n/a |
+| `DefaultActivity.StateMachine.init()` — the rest of the **explicit cross-package `State`s wired into the OOBE flow**, `DefaultActivity.java:1563-1593` | `startActivityForResult` (via `State.transitTo()`/`global/State.java:72`) with explicit `ComponentName` | **`com.xiaomi.ep`** (`MiEpActivationProvisionActivity`, enterprise activation) · **`com.android.updater`** (`ActivationActivity`) · **`com.miui.cloudservice`** (`ActivateDeviceActivity`, `ProvisionSettingActivity`, `FindDeviceSettingsActivity`) · **`com.miui.cloudbackup`** (`ProvisionRestoreActivity`) · **`com.android.thememanager`** (`ThemeProvisionActivity`) · **`com.miui.home`** (`GestureTutorialProvisionActivity`) · **`com.miui.huanji`** (`ProvisionCTAActivity`) · **`com.android.settings`** (`WifiProvisionSettingsActivity` — this is the state immediately *after* `VersionCheckState`, reached only if the version check is bypassed/dismissed, see §16.2) | none beyond the standard Wizard-Manager bundle |
+
+**None of these cross-package targets carries the mismatch strings or a region-comparison read that pairs with
+them.** `com.android.settings`, `com.android.thememanager`, `com.miui.home`, `com.miui.cloudservice`, `com.android.updater`,
+`com.trustonic.telecoms.setup`, `com.miui.cotaservice`, `com.miui.securitycenter`, `com.xiaomi.ep`, `com.miui.cloudbackup`,
+`com.miui.huanji` are **not** decompiled in this repo at either firmware generation; none was queued for pulling by
+this update, for the reason given in §16.2/§16.4 below — the trigger did not require it.
+
+### 16.2 The actual trigger: `DefaultActivity`'s state machine inserts `VersionCheckActivity` — Provision's own, previously-undiscovered second activity that *does* read `R.string.software_version_mismatch`
+
+**`VersionCheckActivity` and `VersionCheckFragment` exist in `com.android.provision` on OS1.0.2.0 and do not exist
+at all on OS3.0.303.0** — confirmed by a directory-wide search for `VersionCheck` across
+`jadx_src/com.android.provision.withres/` (zero matches, any file) versus
+`cmp_os1/jadx_src/com.android.provision.os1.withres/` (present, both `.java` files plus the manifest entry and the
+layout XML). Section 11's own full 28-activity inventory of the OS3 manifest (quoted in that section) does not
+include it either. **This single class was never looked at by sections 1-15**, because every prior session's
+searches were keyed on the exact screenshot *string* (found dead in both builds' `R.java`/`strings.xml`) or on
+`SystemServerImpl` (a completely different file/mechanism) — nobody had yet enumerated Provision's *own* activity
+list specifically for the OS1 build and asked "does any of these call sites in this list reference the resource
+sections 2-4 called dead."
+
+**`VersionCheckActivity.onCreate()`**
+(`cmp_os1/jadx_src/com.android.provision.os1.withres/sources/com/android/provision/activities/VersionCheckActivity.java:21-37`,
+copied verbatim to `cmp_os1/section16_evidence/VersionCheckActivity.java`):
+```java
+public void onCreate(Bundle bundle) {
+    super.onCreate(bundle);
+    getSupportFragmentManager().beginTransaction().replace(R$id.provision_container, VersionCheckFragment.newInstance()).commit();
+    getSupportFragmentManager().executePendingTransactions();
+    Resources resources = getResources();
+    int i = R$string.software_version_mismatch;
+    setTitle(resources.getString(i));
+    setPreviewView(getDrawable(R$drawable.check_version));
+    ImageView imageView = (ImageView) findViewById(R$id.provision_preview_img);
+    imageView.setContentDescription(getResources().getString(i));
+    ...
+}
+```
+**This is a live, direct `R.string.software_version_mismatch` read, used as the screen's own title** — the exact
+resource sections 2-4/13.2 proved compiled-but-uncalled in *every* decompile checked up to this point. The body
+text comes from the layout XML itself, not Java code, which is why the earlier `getIdentifier()`/literal-ID sweeps
+(§3, §12.3) never found it: `res/layout/version_check_provision.xml`
+(`cmp_os1/jadx_src/com.android.provision.os1.withres/resources/res/layout/version_check_provision.xml:21`, copied
+to `cmp_os1/section16_evidence/version_check_provision.xml`):
+```xml
+<TextView
+    ...
+    android:text="@string/software_version_mismatch_summary"
+    .../>
+```
+`software_version_mismatch_summary` is, verbatim, the Chinese body text the owner reported:
+`该设备与软件版本不匹配，有不可知风险，请联系经销商解决。` (section 2's quote of this exact string, confirmed byte-identical in
+OS1 by section 13.2). The button: `VersionCheckFragment.onViewCreated()`
+(`cmp_os1/jadx_src/com.android.provision.os1.withres/sources/com/android/provision/fragment/VersionCheckFragment.java:35-48`,
+copied to `cmp_os1/section16_evidence/VersionCheckFragment.java`) relabels the wizard's own "Next" button to
+`R$string.shut_down` (关机 = "shut down") and wires it, and the generic preview-image click, to:
+```java
+private void shutDown() {
+    Intent intent = new Intent("com.android.internal.intent.action.REQUEST_SHUTDOWN");
+    intent.putExtra("android.intent.extra.KEY_CONFIRM", false);
+    Utils.startActivityAsUser(getContext(), intent);
+}
+```
+— matching the owner's exact description of the screen's only two buttons (the wizard framework's own standard
+"Back" button, which this Activity never disables since it has no `hasNavigationButton()`/`onBackPressed()`
+override anywhere in its own two files, plus this relabeled "shut down" button) **verbatim: "返回/关机" (back/shut
+down).**
+
+**When this Activity is reached — the exact state-machine wiring, quoted in full
+(`cmp_os1/jadx_src/com.android.provision.os1.withres/sources/com/android/provision/activities/DefaultActivity.java:1554-1618`,
+full excerpt saved to `cmp_os1/section16_evidence/DefaultActivity_VersionCheck_excerpt.txt`):**
+```java
+State stateCreate = State.create("StartupState");
+State targetClass = State.create("LanguageState").setTargetClass(LanguagePickerActivity.class);
+State targetClass2 = State.create("ZonePickerState").setTargetClass(ZonePickerActivity.class);
+State targetClass3 = State.create("InputMethodState").setTargetClass(InputMethodActivity.class);
+...
+State targetClass14 = State.create("LocalePickerState").setTargetClass(LocalePickerActivity.class);
+State targetClass15 = State.create("VersionCheckState").setTargetClass(VersionCheckActivity.class);
+...
+setNextState(targetClass, targetClass14);        // LanguageState    -> LocalePickerState  (region picker)
+setNextState(targetClass14, targetClass2);       // LocalePickerState -> ZonePickerState
+setNextState(targetClass2, targetClass3);        // ZonePickerState   -> InputMethodState
+...
+} else if (Utils.isNewGlobalOOBE()) {
+    if (Utils.checkVersionConsistent() && Utils.VERSION_CHECK_TAG != 1) {
+        setNextState(targetClass3, targetClass15);   // InputMethodState -> VersionCheckState
+        ...
+    } else {
+        setNextState(targetClass3, targetClass10);   // -> TermsState (normal path)
+    }
+}
+```
+The flow is: Language → **LocalePicker (region selection)** → ZonePicker → InputMethod → **VersionCheckState**,
+exactly matching the owner's reported sequence (welcome → language → region → block), with Zone/InputMethod being
+ordinary intermediate steps whose own `isAvailable()` gates can skip them without visible UI on many configs — so
+the owner's perception of "right after region selection" is architecturally consistent with this wiring whether or
+not those two intermediate screens were separately visible.
+
+**The exact condition, both halves read directly, both already-known to this report:**
+- `Utils.checkVersionConsistent()` (`Utils.java:286-288`): `SystemProperties.get("ro.boot.hwc","").equals("CN") &&
+  Build.IS_INTERNATIONAL_BUILD` — **CN-fused hardware (`ro.boot.hwc`, a `ro.boot.*` cmdline-sourced, per-unit,
+  hardware-side property per §12.6's own classification) running an International/Global-flavored firmware
+  (`Build.IS_INTERNATIONAL_BUILD`, software/firmware-side per the same table)** — structurally the same
+  *category* of condition (hardware region vs. firmware region) as section 8's OS3-only `isLockRegion()`/WATU
+  check, but a different, independently-coded implementation, reading a different hardware property
+  (`ro.boot.hwc` rather than `ro.boot.lock_region`) and living inside Provision.apk's own Activity/state-machine
+  layer rather than inside `system_server`.
+- `Utils.VERSION_CHECK_TAG != 1`: the one-time exemption. Set to `1` only when
+  `MisysUtils.MisyReadFile("/mnt/vendor/persist/stability/", <power-record filename>)` on this unit's own
+  `vendor/persist` partition literally equals the string `"parallel_import_properties"` (`DefaultActivity.java:149-151`)
+  — a vendor-`persist`-partition marker this report has not previously encountered, used to whitelist officially
+  recognized "parallel import" (grey-market-but-authorized) CN-hardware-running-Global-firmware units. **This file
+  is per-unit persistent storage, not part of the `system`/`vendor`/`product`/`system_ext` images this project's
+  work reads/re-signs**, and it is absent by default (the check only sets the tag, never creates the file).
+
+**This fully and directly explains the owner's real-device observation, with executable code, not inference:**
+on the owner's actual CN-region-hardware test unit (so `ro.boot.hwc=="CN"`), flashed with this
+`flame_in_global_images_..._in_...tgz` build (an International/Global-flavored image, so
+`Build.IS_INTERNATIONAL_BUILD` is true), with no parallel-import marker file on this unit's `vendor/persist`
+partition (the default state for a unit that wasn't specifically provisioned as an authorized parallel-import
+device), `checkVersionConsistent()` evaluates `true` and `VERSION_CHECK_TAG` stays `0` — so the state machine
+inserts `VersionCheckActivity` immediately after the input-method step, which titles itself
+"软件版本不匹配"/"Unsupported software" (`R.string.software_version_mismatch`), bodies itself with the owner's exact
+reported Chinese text (`R.string.software_version_mismatch_summary`), and offers only "返回" (the wizard's standard
+back button, never disabled here) and "关机" (this Activity's own relabeled shutdown button) — **inside the live,
+already-booted `com.android.provision` process**, which also explains the owner's separately-observed ANR/
+auto-restart behavior from rapid-tapping (section 12's framing): the process never left, never rebooted into
+recovery, and never called out to any other package to paint this screen. It is Provision showing its own,
+never-before-enumerated second screen, to itself, from its own state machine.
+
+### 16.3 Resolution of the owner's cross-package hypothesis, stated precisely
+
+Neither half of the hypothesis this task was built on turns out to be correct, but the investigation it demanded —
+building the complete outbound-IPC picture — is exactly what surfaced the real answer:
+- **"Provision launches some other, never-investigated app"** — not the mechanism. The state-machine transition
+  that matters (`InputMethodState → VersionCheckState`) targets `com.android.provision.activities.VersionCheckActivity`,
+  Provision's own package, not an external app. The actually-reached *external* app states in the same state
+  machine (`com.xiaomi.ep`, `com.android.updater`, `com.miui.cloudservice`, `com.miui.cloudbackup`,
+  `com.android.thememanager`, `com.miui.home`, `com.miui.huanji`, `com.android.settings`) all come either earlier
+  or later in the wiring and, per §16.1, none of their call sites carries mismatch/region-comparison data.
+- **"Some other app launches/monitors Provision"** — also not the mechanism, and separately checked: no
+  already-decompiled package (80+ in `jadx_src/`, re-checked here plus the two OS1-specific jars in `cmp_os1/jadx_src/`)
+  declares a `<receiver>` or registers for `miui.intent.action.MIUI_REGION_CHANGED` or
+  `miui.intent.action.MIUI_INIT_COMPLETED` anywhere — confirmed by a fresh search of every `.java`/`.xml` file in
+  both trees (§16.4 below); `MiuiInitServer.java:127-128` in `miui-services.jar` is still the **only** sender of
+  either broadcast, exactly as section 12 already found, and it still has zero listeners anywhere this project has
+  decompiled.
+- **What the hypothesis correctly anticipated:** that the check lived in a component "never individually
+  investigated" — true in spirit, just not in the cross-package sense assumed. `VersionCheckActivity` had never
+  been individually investigated because no prior section's search strategy (string search, resource-ID search,
+  `SystemServerImpl`-focused trace, `mmscan` byte sweep, methodology audit) was built to read Provision's own
+  *activity inventory* for the OS1 build and connect it back to the already-known-dead resource names. It took
+  building the full outbound-call enumeration this task asked for to notice it.
+
+### 16.4 Reverse direction, checked as asked: no receiver for `MIUI_REGION_CHANGED`/`MIUI_INIT_COMPLETED` anywhere, and no already-decompiled package's manifest references `com.android.provision`
+
+A fresh, repo-wide search (not reused from section 12, re-run specifically for this update) for the literal
+strings `miui.intent.action.MIUI_REGION_CHANGED` and `miui.intent.action.MIUI_INIT_COMPLETED` across every `.java`
+and `.xml` file in `jadx_src/` (80+ already-decompiled OS3-era packages) and `cmp_os1/jadx_src/` (the two
+OS1-specific pulls) returns exactly two hits, both senders, both already known:
+```
+miui-services.os1/sources/com/miui/server/MiuiInitServer.java:127: sendBroadcast(new Intent("miui.intent.action.MIUI_INIT_COMPLETED"), "miui.os.permisson.INIT_MIUI_ENVIRONMENT")
+miui-services.os1/sources/com/miui/server/MiuiInitServer.java:128: new Intent("miui.intent.action.MIUI_REGION_CHANGED")
+```
+**Zero receivers, in any `<receiver>`/`<intent-filter>` manifest entry or any `registerReceiver()` call, anywhere
+in either decompile tree, for either action.** This does not newly implicate anything (consistent with section
+12's narrower check of the same two actions), and it is now moot for explaining the owner's screen since §16.2
+found the real mechanism needs no broadcast listener at all — but it closes out this task's explicit request to
+check the reverse direction.
+
+Separately, a manifest-wide grep of every already-decompiled package's `AndroidManifest.xml` (`jadx_src/*/resources/AndroidManifest.xml`,
+`cmp_os1/jadx_src/*/resources/AndroidManifest.xml`) for the literal string `com.android.provision` finds only
+Provision's own two manifests (self-references) and the already-known, unrelated `ProvisionResourceOverlay.apk`
+(`targetPackage="com.android.provision"`, section 15.3, a resource-only brand-logo overlay with no code, already
+fully enumerated and cleared) — **no other package's manifest names, targets, or declares an intent-filter for
+`com.android.provision` or any of its components, on either firmware build.** No BOOT_COMPLETED/
+PRE_BOOT_COMPLETED/ACTION_USER_UNLOCKED receiver anywhere in either tree references Provision by name or
+component either (checked by the same grep pass); the handful of such receivers that do exist belong to unrelated
+packages' own first-boot setup tasks (already catalogued by this project's broader `action_list.json` work, section
+11 step 4) and none was newly flagged as provision-adjacent by this pass.
+
+### 16.5 Overall verdict (supersedes section 15 / the report's long-standing "(c) INCONCLUSIVE")
+
+**(a) — CONFIRMED, with exact code, for the actual firmware build and device state the owner is running.**
+
+- **The trigger:** `com.android.provision.activities.DefaultActivity`'s own `StateMachine.init()` inserts
+  `VersionCheckActivity` immediately after the OOBE input-method step whenever `Utils.checkVersionConsistent()`
+  (`ro.boot.hwc=="CN"` hardware fuse + `Build.IS_INTERNATIONAL_BUILD` firmware flag both true) is true and
+  `Utils.VERSION_CHECK_TAG` was not set to `1` by a `parallel_import_properties` marker on the unit's own
+  `vendor/persist` partition. `VersionCheckActivity` titles itself with `R.string.software_version_mismatch` and
+  bodies itself (via its layout XML) with `R.string.software_version_mismatch_summary` — the owner's exact reported
+  title and body text, byte-identical, confirmed present and now confirmed **live, not dead**, specifically on
+  **OS1.0.2.0** (this class and its wiring do not exist on OS3.0.303.0 at all — Xiaomi evidently replaced this
+  Provision-hosted, hardware-vs-firmware check with the `system_server`-hosted `isLockRegion()`/WATU mechanism
+  found in section 8 at some point between these two builds, consistent with section 13.3's already-documented,
+  independently-discovered "OS1 doesn't have WATU yet" finding — this update identifies what OS1 has *instead*).
+- **No cross-package call produces this screen; no other package needs to be pulled to explain it.** The complete
+  outbound-IPC enumeration (§16.1) and the reverse-direction receiver/manifest sweep (§16.4) both come back clean
+  of any vendor-specific mismatch-adjacent target — the screen is entirely intra-process, intra-APK.
+- **Consistent with every piece of real-device evidence the owner has reported across sections 8-13:** post-boot
+  (not bootloader-level — confirmed, this fires from a live, already-running `Activity`), inside the visible OOBE
+  flow right after region selection (confirmed, exact state-machine position), inside the live
+  `com.android.provision` process (confirmed, explaining the ANR/auto-restart-by-rapid-tapping behavior), with
+  only "返回"/"关机" buttons (confirmed, exact button wiring), on an **unlocked bootloader** (confirmed — this
+  check has no `ro.secureboot.lockstate` gate anywhere in its path, unlike the *other two* checks inside OS1's
+  `SystemServerImpl.enforceVersionPolicy()` per section 13.3), on a **network-disconnected** device (confirmed —
+  every value read, `ro.boot.hwc`, `Build.IS_INTERNATIONAL_BUILD`, and the local `vendor/persist` marker file, is
+  fully local/static, no network dependency anywhere in this path), on **confirmed-correct firmware**
+  (consistent — the mechanism is not "wrong file flashed," it is "this specific hardware/firmware region
+  combination is one `checkVersionConsistent()` is designed to flag, regardless of whether the image itself is
+  intact and legitimate").
+- **This closes the report's long-standing residual gap.** Sections 10-15's "the owner's account has no
+  corresponding code path in either `com.android.provision` or `miui-services.jar`" is **superseded**: a
+  corresponding code path exists, was simply never enumerated until this update built the full outbound-call table
+  the owner's hypothesis called for and read `DefaultActivity`'s complete state-machine wiring (not just the
+  locale-picker-adjacent slice sections 12-13 already covered) specifically for the OS1.0.2.0 build.
+
+### 16.6 Housekeeping
+
+Per this task's scope: nothing under `apks_out/`, `jadx_src/`, `bundle/`, `out/`, `cmp_os1/apks_out_os1/`,
+`cmp_os1/bundle_os1/`, `cmp_os1/jadx_src/`, or any other previously-committed artifact was modified. No new
+firmware pull, CI dispatch, or scratch branch was needed for this update (unlike sections 13-15) — every file
+examined was already present in this project's existing `cmp_os1/jadx_src/`/`jadx_src/` decompiles from prior
+sessions. This update's only new material is this report section plus four small, non-binary evidence files under
+`cmp_os1/section16_evidence/` (`VersionCheckActivity.java`, `VersionCheckFragment.java`,
+`version_check_provision.xml`, and `DefaultActivity_VersionCheck_excerpt.txt` — a short hand-picked excerpt of the
+relevant lines from the much larger `DefaultActivity.java`, not the whole file), matching this repo's "CI scripts
+and recipes only, no firmware stored in this repository" rule and the existing `cmp_os1/section15_evidence/`
+precedent.

@@ -2163,3 +2163,219 @@ sessions. This update's only new material is this report section plus four small
 relevant lines from the much larger `DefaultActivity.java`, not the whole file), matching this repo's "CI scripts
 and recipes only, no firmware stored in this repository" rule and the existing `cmp_os1/section15_evidence/`
 precedent.
+
+## 17. Follow-up: tracing the actual source of `ro.boot.hwc` (and re-examining `ro.boot.lock_region` the same way)
+
+**Trigger:** the owner explicitly challenged section 16's (and sections 8-10's) classification of `ro.boot.hwc`
+and `ro.boot.lock_region` as "hardware-fused," on the grounds that this repo only ever argued it from the
+`ro.boot.*` *naming convention*, never from direct evidence of what physically backs the value (a QFPROM/eFuse
+register vs. a writable NV/persist/devinfo-partition value vs. a bootloader-build-time constant that varies by
+SKU). This section traces the question as far as this repo's own extracted artifacts (plus public community
+reporting, clearly marked as such) actually go, and is explicit about where the trail runs out.
+
+### 17.1 The general AOSP mechanism — confirmed, from first principles plus this repo's own evidence
+
+This part is well-documented AOSP behavior, not something this project needed to reverse-engineer from scratch,
+but it is worth stating precisely and then checking it against what this repo actually contains:
+
+- `init` (the PID-1 native process, not part of any decompiled Java/dex this project works with) populates
+  `ro.boot.*` properties **directly from the kernel command line and the kernel bootconfig** during early-init
+  property loading (`property_service.cpp` / `init.cpp`'s `property_load_boot_defaults()` in upstream AOSP). Every
+  `androidboot.X=Y` token on the assembled kernel cmdline (or bootconfig) becomes `ro.boot.X=Y`. There is **no
+  init.rc line, no Java/framework code, and no app** that sets a `ro.boot.*` property — it is populated once,
+  before `zygote`/`system_server` even starts, and being `ro.*` it is then immutable for the life of the boot
+  (barring root-level property-area tampering, see §17.5).
+- Consequence: whoever **assembles the final kernel command line/bootconfig** — on this device, the Qualcomm-derived
+  bootloader chain (PBL → XBL → **ABL**, which hands off to the Linux kernel) — is the only thing that actually
+  *sources* `androidboot.hwc`. By the time `system`/`vendor`/`product`/`system_ext` code runs, the value is already
+  fixed; nothing in those partitions can write it, only read it.
+- **Checked directly in this repo's own artifacts, not just asserted:**
+  - Every one of the ~15 `SystemProperties.get("ro.boot.hwc", ...)` call sites found across both firmware
+    generations (`Utils.java`, `SystemServerImpl.java`, `PowerFingerprintServiceStubImpl.java`,
+    `GnssLocationProviderImpl.java`, `BaseMiuiPhoneWindowManager.java`, `SLAAppLib.java` — listed in full in §17.2
+    below) is a **read**. A repo-wide search for any `SystemProperties.set("ro.boot.hwc"` or any init .rc
+    `setprop ro.boot.hwc` returns **zero matches** anywhere in `bundle/tree/**`, `cmp_os1/bundle_os1/tree/**`, or
+    any decompiled `jadx_src`/`cmp_os1/jadx_src` source tree.
+  - `bundle/tree/odm/etc/device_sar_config.xml` and `cmp_os1/bundle_os1/tree/odm/etc/device_sar_config.xml`
+    (identical on both firmware generations) list `<prop prop_name="ro.boot.hwc">CN</prop>` /
+    `India` / `default` inside `<deviceSarConfig>` blocks — this is a **consumer**, not a source: it is the SAR
+    (radiation-exposure antenna power table) subsystem selecting which config block applies by matching the
+    *already-set* property value, exactly like every other `SystemProperties.get` call site.
+  - `bundle/tree/mi_ext/product/etc/cust_features/cust_features.xml:104` lists `ro.boot.hwc` inside an
+    `mbn_feature_info` array (alongside `ro.vendor.radio.build_region`, `persist.radio.mbn_hw_sub0`, etc.) — again
+    a **consumer list** (radio/MBN feature-matrix keys to read), not a definition.
+  - `system_ext_property_contexts:112` (both firmware generations) labels `ro.boot.hwc` as
+    `u:object_r:exported_default_prop:s0`. This is only an SELinux access-control label for the property area and
+    is the default label applied to **any** property not explicitly listed elsewhere (including arbitrary
+    `ro.boot.*` properties under the general AOSP convention) — it says nothing about where the value's bits
+    physically come from, and does not indicate it is writable by anything in `system_ext`.
+  - `bundle/tree/system/system/etc/init/kcmdlinectrl.rc` is the only system-partition `.rc` file this repo found
+    that reacts to `kcmdline.*` properties at all, and it manages an unrelated property (`kcmdline.binder`) via a
+    separate `kcmdlinectrl` binary — it does **not** touch `ro.boot.hwc` and provides no general override path for
+    any `ro.boot.*` property.
+  - **Gap, stated plainly:** `init`'s own native source (`property_service.cpp`) is not part of this project's
+    decompiles (it is not a Java/dex component; nothing in `jadx_src`/`cmp_os1/jadx_src` covers it) and was not
+    independently disassembled here. The claim above rests on (a) the universally-documented AOSP mechanism
+    (external, not this-repo knowledge) and (b) this repo's own exhaustive absence-of-a-setter search, not on a
+    direct read of this device's own `init` binary.
+
+**Conclusion for §17.1: confirmed as far as this repo's evidence goes** — no `system`/`vendor`/`product`/
+`system_ext` file sets `ro.boot.hwc`; every hit is a read. Combined with the well-known AOSP `init` mechanism, the
+value is populated once, pre-boot, by the bootloader-assembled cmdline/bootconfig.
+
+### 17.2 Searching this project's boot-chain artifacts for the literal cmdline/bootconfig string — partial coverage, one real gap found
+
+- **`bundle_boot/boot_header.txt`** (`fastboot`/`unpack_bootimg`-style header dump of `boot.img`): the boot image's
+  own `--cmdline` field is **the empty string** (`--cmdline ''`). No `androidboot.*` tokens live here at all on
+  this header-version-4 image — expected for a modern (Android 12+ GKI-style) split boot/vendor_boot layout, where
+  `boot.img` carries only the generic kernel and an empty/placeholder cmdline.
+- **`bundle_boot/vendor_boot_header.txt`**: `vendor_boot`'s own `--vendor_cmdline` field is:
+  `video=vfb:640x400,bpp=32,memsize=3072000 nokaslr log_buf_len=2M mtdoops.fingerprint=... swinfo.fingerprint=... bootconfig`.
+  **No `androidboot.hwc` (or any `androidboot.*` token at all) appears in this string.** It ends in the literal
+  word `bootconfig`, which is the Android 12+ convention signaling that the real `androidboot.*` parameter set is
+  carried in a **separate vendor bootconfig trailer**, not in this cmdline string.
+- The header also declares `--vendor_bootconfig bi_vendor_boot/bootconfig`, and the original CI unpack run (whose
+  text log is still present) did extract that file: `bundle_boot/vendor_boot_parts.txt` /
+  `bundle_boot/log.txt` both list it — `-rw-r--r-- 1 runner runner 153 ... bootconfig`.
+  **However, the binary `bootconfig` file itself (153 bytes) is not actually present on disk in this workspace
+  today** (`bundle_boot/vendor_boot/` only contains the `vendor_ramdisk00/`/`vendor_ramdisk01/` subfolders that
+  were selectively copied out; the top-level `bootconfig`/`dtb`/`kernel` blobs the original CI job listed were not
+  retained — consistent with `bundle_boot/` being `.gitignore`d entirely and this being a disk-space-limited,
+  selective extraction, not a full archival unpack). The same applies to `dtb` (3.8 MB, also listed but not
+  present) — on this Qualcomm platform the final assembled cmdline is often also mirrored into the device tree's
+  `/chosen/bootargs` node by ABL, and that path is equally unavailable here.
+  **This is a genuine, stated gap: the literal `androidboot.hwc=...` token (if it is even present verbatim in the
+  cmdline/bootconfig at all, as opposed to being injected into the DTB chosen node, or constructed by ABL from a
+  read it does at runtime) cannot be confirmed or refuted from any artifact currently on disk in this repo.** It
+  is plausible this never makes it into any image-resident, statically-created cmdline string at all — if ABL
+  reads an eFuse row or a devinfo-partition field *at boot time* and injects `androidboot.hwc=<value>` into the
+  cmdline it hands to the kernel on the fly, there would be no static copy of the string to find in any firmware
+  image at rest to begin with; it only exists transiently at runtime inside ABL's own memory.
+- **Bootloader/firmware-partition binaries (`abl.elf`, `xbl.melf`/`xbl_config.elf`, `aop.mbn`, etc.):** checked
+  `bundle/fw/*.txt` and `cmp_os1/bundle_os1/fw/*.txt` (the only artifacts this project has for these partitions).
+  Every one of these is a **size/version-string metadata stub only** — e.g. `abl.elf.txt` contains exactly
+  `# abl.elf  size=241464` and nothing else; `aop.mbn.txt` contains four `IMAGE_*_STRING=`/`QC_IMAGE_VERSION_STRING=`
+  build-provenance lines and nothing else. **No full `strings` pass (or any other content extraction) was ever run
+  against any bootloader-partition binary in this project** — `binstr_out/` (the one folder that *does* hold a
+  real `strings` dump + `file`-type pass) only covers `system`/`vendor`/`product`/`system_ext`/`odm` binaries
+  (`odm_bin_*`, `system_ext_bin_*`, `vendor_bin_*`, etc. — see `binstr_out/s/`), never `abl`/`xbl`/`aop` or any
+  other firmware-partition image. **Stated plainly: this project has never looked for the literal string `hwc`,
+  `androidboot.hwc`, `QFPROM`, `efuse`, `oem_config`, `devinfo`, or `oem_id` inside the actual bootloader binary
+  content, because that content was never extracted in the first place.** This is the single largest evidentiary
+  gap for this question and this report does not paper over it.
+
+### 17.3 The `devinfo` partition — never dumped; a stated gap, not an assumption
+
+`devinfo` appears in exactly three places in this repo, all partition-table metadata, never partition content:
+- `bundle/pkg/getvar-all.txt:69-70` — `fastboot getvar all` output: `partition-type:devinfo:raw`,
+  `partition-size:devinfo: 0x2000` (8 KiB).
+- `bundle/pkg/partition_ext.xml:135` and `bundle/pkg/rawprogram4.xml:62` — GPT/EDL flashing metadata (label,
+  type GUID, physical offset, size) used by Xiaomi's own flashing tool, not partition contents.
+- `analysis/PLAN_SIGNING.csv`/`PLAN_TIERS.csv`/`ledger_merged.csv` — this project's own tiering notes classify
+  `devinfo` (alongside `apdp`, `persist`, `modemst1/2`, `keystore`, `secdata`, etc.) under **"security-keep,
+  EDL-only, never"** — i.e., a partition this project has deliberately never touched or dumped, by design, because
+  it is treated as a per-unit/security-sensitive partition.
+**No dump or extraction of `devinfo`'s actual 8 KiB content exists anywhere in this project, at any session.**
+This is stated here as a plain gap, not fabricated: if `ro.boot.hwc` (or the data ABL reads to decide it) in fact
+lives inside this 8 KiB `devinfo` partition — which would make it a **writable NV/partition value**, not a fused
+register, even though it would still be outside every partition this project's repack touches — this repo has no
+way to confirm or refute that today. Dumping it would require EDL/fastboot access to the physical device, which is
+out of scope for a decompile-and-repack project and was correctly never attempted.
+
+### 17.4 This project's own decompiled MIUI/AOSP sources — no `Hwc`/`HardwareConfig` class, no comment revealing the data source, but one naming clue
+
+- A repo-wide filename search for `Hwc`/`HardwareConfig` returns only `HardwareConfigState.java`
+  (`com.bumptech.glide`'s GPU/bitmap-config helper, inside `com.android.camera`'s bundled Glide library) — entirely
+  unrelated, a false-positive hit on the substring "Hardware...Config".
+- No class named anything like `HwcManager`/`RegionFuse`/`DeviceConfig` in any decompiled `miui-services`/
+  `provision`/`settings` source makes a comment, log string, or Javadoc that explains what backs `ro.boot.hwc` or
+  spells out "hwc" (most plausibly "**h**ard**w**are **c**ountry", inferred from usage, not confirmed by any
+  comment).
+- The one genuine clue this repo's own decompiles add: `SystemServerImpl.java:228` names the local variable
+  holding `SystemProperties.get("ro.boot.hwc")`'s result `country` (method `isGlobalHaredware()` — sic, Xiaomi's
+  own typo for "Hardware"), and `enforceVersionPolicy()`'s gate for the India-hardware check
+  (`SystemServerImpl.java:244`) is `"locked".equals(SystemProperties.get("ro.secureboot.lockstate"))` — i.e. Xiaomi
+  itself only enforces this check when the **bootloader is locked**, treating `ro.boot.hwc` as a property that is
+  trustworthy precisely *because* it is bootloader-sourced and the bootloader's integrity is itself guarded by the
+  lock state. This is consistent with (but does not independently prove) a boot-time, pre-Android source; Xiaomi's
+  own code evidently relies on the same "cmdline-sourced, can't be forged without also defeating the locked
+  bootloader" property this report has been assuming — it just does not say *which* physical register or partition
+  backs it.
+
+### 17.5 External corroboration (public community reporting — NOT independently verified against this device, clearly separated from the above)
+
+A web search for `"ro.boot.hwc"` and related terms turns up consistent, independent confirmation of the same
+*behavioral* facts this repo found by other means, from the Android modding/custom-ROM community — cited here as
+corroboration only, not as a substitute for the repo's own evidence:
+
+- A Qualcomm-device-tree snippet for a different Xiaomi device (`TeamWin/android_device_xiaomi_moonstone`,
+  `init/init_moonstone.cpp`) shows AOSP's own `vendor_load_properties()` **reading** `ro.boot.hwc` (via
+  `GetProperty`, already-set by the time this native `init` hook runs) to decide a cosmetic model-name override —
+  this is independent, device-tree-level confirmation that `ro.boot.hwc` is available to `init` as an
+  already-populated read-only value, consistent with §17.1, but it is a different Xiaomi SoC/device family than
+  `flame`, not this project's own hardware [github.com/TeamWin/android_device_xiaomi_moonstone, issue #1].
+- Multiple Magisk-module issue threads (`kdrag0n/safetynet-fix` #184, #224) show users on real Xiaomi/Redmi
+  hardware needing a **root-level runtime override** (`resetprop`-style `maybe_set_prop ro.boot.hwc CN GLOBAL`) to
+  mask the property *after* flashing a different-region ROM — and explicitly warn that mismatching it can
+  **bootloop** the device. This is meaningful corroboration of the practical point that matters most for this
+  project: **flashing a different firmware package onto the same hardware does not, by itself, change
+  `ro.boot.hwc`** — it takes a dedicated root tool operating outside normal Android property rules to fake it,
+  which would not be necessary if `system`/`vendor`/`product` content could set or change it directly
+  [github.com/kdrag0n/safetynet-fix, issues #184 and #224].
+- The same `moonstone` issue thread notes that *the same underlying hardware* (`sunstone`) ships with `hwc` values
+  of `CN`, `GL`, **or** `IN`/`INDIA` depending on which regional unit it is — i.e., `hwc` is a per-unit/per-SKU
+  value baked in at the factory for that specific sales unit, not a single constant shared by all units of a given
+  chip/hardware design. This is consistent with either a per-unit eFuse write at manufacturing time **or** a
+  per-SKU bootloader/devinfo value flashed at the factory — it does not, on its own, distinguish between those two
+  (both are set once at the factory and are not touched by reflashing the OS partitions later).
+- No source found in this web search (nor any found by the general terms `Xiaomi "hwc" property region` /
+  `QFPROM`/`efuse` + `hwc`) states, with any technical citation, that `ro.boot.hwc` is backed by a specific QFPROM/
+  eFuse row, nor does any source show Xiaomi/Qualcomm documentation naming its concrete data source. The public
+  modding community's knowledge, like this repo's own evidence, stops at "it's a read-only, bootloader-sourced,
+  per-unit property that requires root tooling to override" — it does not resolve eFuse-vs-partition-vs-bootloader-
+  constant either.
+
+### 17.6 `ro.boot.lock_region` re-examined the same way — same conclusion, same gap
+
+Repeating the exercise for `ro.boot.lock_region` (the OS3/`SystemServerImpl.isLockRegion()` mechanism, §8-10):
+- Same read-only pattern: every occurrence in this repo (`SystemServerImpl.java` and the scan-tool outputs in
+  `ci/region_grep.py`, `ci/lockstate_grep.py`, `ci/mismatch_scan.py`, `mmscan_out/hits.tsv`) is a
+  `SystemProperties.get` read; zero `set` sites found anywhere in `system`/`vendor`/`product`/`system_ext` on
+  either firmware generation.
+- No `system_ext_property_contexts` entry at all for `ro.boot.lock_region` specifically (only the generic
+  `ro.boot.hwc` and `ro.boot.product.theme_customize` entries exist in that file) — it simply falls through to the
+  same default `exported_default_prop` handling every undeclared `ro.boot.*` property gets, same as §17.1's
+  non-finding for `hwc`.
+- Same bootloader-artifact gap: no bootconfig/cmdline content, no bootloader-binary strings dump, and no
+  `devinfo` dump exist in this repo to show literally where `lock_region`'s value is assembled from, for the exact
+  same reasons given in §17.2/§17.3.
+- No external web corroboration was specifically sought for `lock_region` (it appears to be a MIUI/Xiaomi-internal
+  naming not widely discussed in the public modding community the way `hwc` is); this report does not claim any
+  such corroboration exists.
+**Conclusion: identical evidentiary status to `ro.boot.hwc` — confirmed read-only and AOSP-`ro.boot.*`-sourced
+from this repo's own code; physical origin (eFuse vs. partition vs. bootloader-build constant) is an equally
+untraced gap, not a verified fact, for this property too.**
+
+### 17.7 Calibrated final conclusion
+
+| Question | Answer | Confidence basis |
+|---|---|---|
+| Is `ro.boot.hwc` (and `ro.boot.lock_region`) populated by Android's `init` from the kernel cmdline/bootconfig, with no Android-side/system-image-side setter? | **Yes.** | Confirmed in this repo: exhaustive search of every decompiled source and every `system`/`vendor`/`product`/`system_ext`/`odm` config file finds zero setters, only reads (§17.1, §17.6); corroborated by the universally-documented AOSP `init` mechanism (external knowledge, not repo-specific) and by an independent Xiaomi device-tree snippet showing the same read-only pattern (§17.5). |
+| Is the value **literally a QFPROM/eFuse hardware register** (truly fixed in silicon)? | **Genuinely undetermined from available evidence.** Plausible but not confirmed. | No bootloader binary (`abl`/`xbl`/`aop`) was ever strings-dumped in this project (§17.2); no `devinfo` partition dump exists (§17.3); no boot/vendor_boot cmdline or bootconfig content survives in this workspace to show the literal token or any nearby `QFPROM`/`efuse`/`devinfo` string (§17.2); no decompiled Java source names the mechanism (§17.4); no public source found names a concrete physical register either (§17.5). |
+| Could it instead be a writable NV/persist/devinfo-partition value, or a bootloader-build-time constant that varies by SKU? | **Also plausible, also not confirmed or excluded.** The `moonstone`/`sunstone` evidence (§17.5) that the *same hardware design* ships with different `hwc` values per regional SKU is consistent with either a per-unit eFuse write or a per-SKU factory-time devinfo/bootloader value — both are set once at manufacturing and neither is reachable by reflashing OS partitions later, so this ambiguity does not change this project's practical conclusion (next row). | Same evidentiary gaps as above; this repo cannot distinguish these two possibilities with what it has extracted. |
+| **Does this affect the one thing that actually matters for this project's plan — is `ro.boot.hwc` (and `ro.boot.lock_region`) unaffected by reflashing `system`/`vendor`/`product`/`system_ext`?** | **No — the answer is still yes, regardless of which physical source it turns out to be.** | This follows from the `ro.boot.*`-is-cmdline/bootconfig-only mechanism alone (§17.1), which is confirmed, **not** from the eFuse-vs-partition question, which is not. Whether the bootloader derives the value from a fused register, from `devinfo`, or from a build-time constant baked into the specific ABL/XBL image flashed at the factory, none of those sources lives inside `system`/`vendor`/`product`/`system_ext`, and nothing this project's repack touches can reach any of them. Practically corroborated (not proven) by the public Magisk-module reports (§17.5) showing that flashing a different-region ROM package alone does not change `ro.boot.hwc` — a root-level runtime override tool is needed to fake it, and mismatching it against the real hardware value is reported to bootloop the device. |
+
+**Plain statement of the correction this section makes to sections 8-16 and the 2026-12-28 DECISIONS.md entry:**
+"hardware-fused" was an overstatement of what this repo had actually traced — the repo-confirmed fact is narrower
+("read-only, bootloader/cmdline-sourced, unaffected by this project's repack") and the literal "fused in an eFuse"
+detail was an assumption riding on the `ro.boot.*` naming convention, not a traced finding. That narrower,
+repo-confirmed fact is exactly what the project's plan actually depends on, so **no change to section 8-16's
+risk assessment or this project's repack plan is required** — but the report's own language should not claim
+eFuse-level certainty it never earned, and this section is the correction of that overstatement.
+
+### 17.8 Housekeeping
+
+Per this project's existing convention: no firmware blobs, no binary artifacts, and nothing under `bundle/`,
+`jadx_src/`, `apks_out/`, or any previously-committed `cmp_os1/` content was added or modified for this section.
+This update's only new material is this report section itself and the short dated follow-up note appended to
+`analysis/DECISIONS.md`'s 2026-12-28 entry (no existing DECISIONS.md text was rewritten or removed).

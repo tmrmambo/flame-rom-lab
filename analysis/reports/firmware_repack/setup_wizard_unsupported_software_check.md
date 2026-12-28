@@ -2379,3 +2379,194 @@ Per this project's existing convention: no firmware blobs, no binary artifacts, 
 `jadx_src/`, `apks_out/`, or any previously-committed `cmp_os1/` content was added or modified for this section.
 This update's only new material is this report section itself and the short dated follow-up note appended to
 `analysis/DECISIONS.md`'s 2026-12-28 entry (no existing DECISIONS.md text was rewritten or removed).
+
+## 18. Bootloader-level trace (IDA): the actual physical source of `ro.boot.hwc`
+
+**Trigger:** §17.2 stated plainly that no bootloader-partition binary (`abl.elf`/`xbl`/`aop`) had ever been
+opened or strings-dumped in this project, and that this was "the single largest evidentiary gap" for the
+eFuse-vs-partition-vs-constant question. This section closes that gap: the four bootloader-stage binaries from
+the owner's own flashed firmware (`flame_in_global_images_OS1.0.2.0.UGUINXM_20241216.0000.00_14.0_in_efb97b7c6e.tgz`)
+were opened in IDA Pro (Hex-Rays decompiler) for the first time in this project's history, and the literal string
+`androidboot.hwc` was traced to the exact function and table that produces it.
+
+### 18.1 Method
+
+- `cmp_os1/bootloader/.../images/abl.elf` opened directly in IDA; auto-detected correctly as an ARM(64) ELF, 3
+  segments (`0x10001000-0x100bb000` code, `0x100bb000-0x100dc000` data/rodata, `0x100dc000-0x100dd000` bss). No
+  `load_options` override was needed for this file.
+- `xbl_config.elf` and `xbl_s.melf` do **not** carry a standard ELF machine field IDA's loader recognizes
+  (`Undefined or unknown machine type 1` — Qualcomm's bootloader-stage ELF headers are non-standard); both had to
+  be force-loaded with `load_options={"file_type": "Binary File", "processor": "arm"}` to get a strings/code view
+  at all. `aop.mbn` was not opened — the finding below fully answers the question from `abl.elf` alone and the
+  owner's priority order marked `aop.mbn` lowest/unlikely-relevant.
+- Inside `abl.elf`: enumerated all 2,527 extracted strings, filtered for `hwc` (79 hits), then used `Xrefs.to_item`
+  on each hit to find the referencing code, then `Pseudocode.get_text` (Hex-Rays) to decompile the owning
+  function(s).
+
+### 18.2 Finding 1 — the literal `androidboot.hwc=` strings are a 36-row compiled-in table, not a single constant
+
+`abl.elf`'s string pool (rodata segment, `0x100bb3b0`–`0x100bd9f8`) contains **37 literal occurrences** of
+`androidboot.hwc=`, spaced exactly **280 bytes apart** — i.e., one per entry of a fixed-size C struct array, plus
+one more generic `"Unknown"` fallback referenced separately (`0x100b1467`). Dumping the struct array at its base
+(`aFlame_1`, `0x100bb370`, 36 entries × 280 bytes = `0x24` rows, matching the loop bound `i < 0x24` seen in §18.3
+below) gives, reading the `board_id` field (offset **+164**, a `DWORD`), the `board_id_hwlevel` field (offset
+**+160**, a `DWORD`), and the literal ASCII token at offset **+64** of each entry:
+
+| row i | board_id | hwlevel | literal token at entry+64 |
+|---|---|---|---|
+| 0–5 | 256 (0x100) | 0–5 | `" androidboot.hwc=CN"` |
+| 6–11 | 512 (0x200) | 0–5 | `" androidboot.hwc=CN"` |
+| 12–17 | 768 (0x300) | 0–5 | `" androidboot.hwc=India"` |
+| 18–23 | 1024 (0x400) | 0–5 | `" androidboot.hwc=India"` |
+| 24–29 | 1280 (0x500) | 0–5 | `" androidboot.hwc=Global"` |
+| 30–35 | 1536 (0x600) | 0–5 | `" androidboot.hwc=Global"` |
+
+So in **this exact ABL binary** (the one on the owner's own flashed OS1.0.2.0 firmware) there are only ever
+**three possible `hwc` values** (`CN`/`India`/`Global`), and which one a given boot gets is purely a function of
+two integers, `board_id` and `board_id_hwlevel`, looked up against this compiled-in table — **not** a single
+hardcoded constant, and **not** anything read at the moment of cmdline assembly from a fuse register directly in
+this code.
+
+### 18.3 Finding 2 — where `board_id`/`board_id_hwlevel` themselves come from: `GetBoardidFromSmem`, and ABL's own debug log calls it an "adc value"
+
+The table lookup lives in `sub_10039978` (`0x10039978-0x1003a838`), which the binary's own embedded debug strings
+identify as the hw-config/cmdline builder (`"get_hwconfig_cmiline boardid_info start\n"`,
+`"get_hwconfig_cmdline product_name: %s, board id =%d, board_id:%d ,board_id_hwlevel:%d\n"`,
+`"get_hwconfig_cmdline not found, set unknow\n"`). Decompiled (Hex-Rays), the relevant loop is:
+
+```c
+for ( i = 0; i < 0x24; ++i ) {
+  v12 = (void *)sub_10009CB4(a1: &aFlame_1[280 * i]);
+  if ( v12 == nullptr
+    && *(_DWORD *)&aFlame_1[280 * i + 164] == *(_DWORD *)(qword_100C02A8 + 44)   // board_id
+    && *(_DWORD *)&aFlame_1[280 * i + 160] == *(_DWORD *)(qword_100C02A8 + 52) ) // board_id_hwlevel
+  {
+    ... /* copies aFlame_1[280*i+64] ("androidboot.hwc=...") plus the row's other
+           androidboot.* tokens (rfid, name, etc. at offsets 32/96/128/184/216/248)
+           into the cmdline-building output parameters */
+    v25 = 1;
+    break;
+  }
+}
+if ( v25 == 0 ) {
+  ... /* falls back to the generic " androidboot.hwc=Unknown" string at 0x100b1467 */
+}
+```
+
+`qword_100C02A8` is the pointer this loop reads `board_id`/`board_id_hwlevel` from (at byte offsets +44/+52 of the
+pointee struct). Its only writer in `abl.elf` is `sub_10018418` (`0x10018418-0x100185ec`), which the surrounding
+caller's own debug strings name explicitly: `"GetBoardidFromSmem, LocateProtocol ERROR: %d\n"` /
+`"GetBoardidFromSmem, GetAddr ERROR: %d\n"`. Decompiled:
+
+```c
+__int64 __fastcall sub_10018418(__int64 a1)  // "GetBoardidFromSmem"
+{
+  ...
+  v2 = LinuxLoader_gBS->LocateProtocol(Protocol: &LinuxLoader_gEfiSmemProtocolGuid, ...);
+  ...
+  v3 = (*(... **)(*(_QWORD *)(v7 - 16) + 16LL))(a1: 135 /* SMEM item id */, a2: v7-28, a3: v7-24);
+  ...
+  if ( *(_QWORD *)(v7 - 24) != 0 ) {
+    qword_100C02A8 = *(_QWORD *)(v7 - 24);
+    LinuxLoader_DebugPrint(ErrorLevel: 0x40u,
+      Format: "read adc value: board id =%d, product_id:%d\n",
+      *(_DWORD *)(qword_100C02A8 + 44), *(_DWORD *)(qword_100C02A8 + 48));
+    v11 = sub_10018728(a1, a2: qword_100C02A8);
+  }
+  ...
+}
+```
+
+So, **in ABL's own words** (its own compiled-in debug-log format string, not an inference by this project):
+`board_id` is explicitly logged as `"read adc value: board id =%d..."`. The mechanism is: ABL calls Qualcomm's
+custom UEFI **SMEM** protocol (`LinuxLoader_gEfiSmemProtocolGuid`, "Shared Memory" — the standard Qualcomm
+inter-processor/inter-bootloader-stage shared-memory region) and asks for **SMEM item 135**, which returns a
+pointer to a small struct that some *earlier* boot stage already populated; ABL just reads two `DWORD` fields out
+of it (`+44` = `board_id`, `+52` = `board_id_hwlevel`, also `+48` = `product_id`) and labels them, in its own log
+string, as an **ADC (analog-to-digital converter) reading**.
+
+Confirming this is really the final-cmdline path and not some unrelated log: the direct caller of the whole
+`sub_10039978` table-lookup routine (inside the master cmdline-assembly function `sub_100334D8`) wraps the call
+with its own debug string literally reading `" boardid cmdline start1\n"`, immediately after first calling
+`sub_10018418` ("GetBoardidFromSmem") itself and logging `" GetBoardidFromSmem fail\n"` on error — i.e., this is
+the live kernel-cmdline-construction code path, executed on every boot, not dead/debug-only code.
+
+### 18.4 Finding 3 — no QFPROM/eFuse code path anywhere near this logic in `abl.elf`
+
+A repo-first full-string search of `abl.elf` for `qfprom`/`efuse`/`fuse`/`otp`/`devinfo`/`oem_config`/`oem_id`
+(the exact terms the owner's brief asked to check) found:
+- **Zero** occurrences of `qfprom`, `efuse`, or `otp` as a standalone concept tied to board/region identity.
+- Six `fuse`-containing strings, all unrelated to `hwc`/board-id: `KeyMasterSetRotAndBootState: SetFuse
+  (TZ_HLOS_IMG_TAMPER_FUSE) fails!`, `...TZ_HLOS_TAMPER_NOTIFY_FUSE...`, and four `LocateProtocol failed for
+  SetFuse!`/`GetFuse!`/`ScmSipSysCall failed for SetFuse!`/`GetFuse!` strings — these belong to KeyMaster's
+  anti-rollback/tamper-notify TrustZone fuse calls (a completely different subsystem), not to the
+  `GetBoardidFromSmem`/`aFlame_1` code path traced above. No xref chain connects any of these six strings to
+  `sub_10018418` or `sub_10039978`.
+- One `devinfo` string (`"Unable to Update DevInfo\n"`), unrelated to the boardid/hwc path (belongs to a
+  different boot-partition-slot/DevInfo-update routine elsewhere in ABL).
+- No `oem_config`/`oem_id` strings at all.
+
+So **within `abl.elf` itself**, there is no call to a fuse/QFPROM read function anywhere in or near the code that
+produces `androidboot.hwc` — the value ABL emits comes from the SMEM-sourced `board_id`/`board_id_hwlevel` pair
+plus the compiled-in 36-row table, full stop, as far as this binary's own code goes.
+
+### 18.5 Finding 4, corroborating but incomplete — `xbl_s.melf` (the stage before ABL) has the SMEM/ADC infrastructure consistent with being the actual writer, but this project did not get a full decompiled trace of the write itself
+
+Since ABL only *reads* SMEM item 135 and the value must be *written* by an earlier stage, `xbl_s.melf` (XBL
+Secure, the stage immediately before ABL in the PBL→XBL→ABL chain) was opened as a secondary check (it would
+not load as a standard ELF — `Undefined or unknown machine type 1` — and had to be force-loaded as a raw ARM
+binary, which limited IDA's own auto-analysis/symbolication for this file compared to `abl.elf`). Its string pool
+does contain:
+- Genuine SMEM runtime-allocator internals: `smem_alloc: SMEM is not init`, `smem_get_addr: SMEM is not
+  initialized...`, source-path strings under `/sources/external_teams/core/mproc/smem/src/...` — i.e., this
+  binary links the real SMEM implementation, not just a client stub.
+- A literal string `sbl1_hw_platform_smem` (SBL1 = Qualcomm's legacy/internal name for this early secure-boot
+  stage) — by name, exactly the kind of routine that would populate a "hw platform" SMEM item for later stages
+  to read.
+- Real ADC infrastructure: `adc_read error: %d. %s %d`, `ADC %s sts:%d`, `VAdc - conversion timed out`, `VAdc -
+  invalid ADC`, plus the PMIC VADC channel/device-tree strings also seen in `xbl_config.elf`.
+- **No** literal `hwc`, `boardid`, `board_id`, `qfprom`, or `efuse` string anywhere in `xbl_s.melf`'s string pool.
+
+**This is corroborating evidence, not a completed trace**: it shows `xbl_s.melf` has the exact kind of machinery
+(SMEM + ADC + a function literally named `sbl1_hw_platform_smem`) that would be needed to be the writer ABL's
+`GetBoardidFromSmem` reads from, consistent with the ADC read happening one stage earlier as the task brief
+anticipated. But because this binary's non-standard ELF header prevented IDA from building proper
+function/symbol/xref analysis the way it did for `abl.elf` (no xrefs resolved to either `sbl1_hw_platform_smem`
+or `adc_read error...`), **this project did not obtain a decompiled, address-level view of the literal ADC pin(s)
+or register(s) sampled, nor absolute proof that `sbl1_hw_platform_smem` is the SMEM item 135 writer** — that
+remains inferred from naming and from ABL's own "adc value" log label, not shown instruction-by-instruction the
+way §18.2/§18.3 are for `abl.elf`. `aop.mbn` was not opened at all (lowest priority per the brief, and
+unnecessary once `abl.elf` answered the core question).
+
+### 18.6 Calibrated verdict
+
+| Question | Answer | Shown directly in this binary vs. inferred |
+|---|---|---|
+| Does `abl.elf` itself read a QFPROM/eFuse register to produce `androidboot.hwc`? | **No.** | **Shown directly**: the only code path producing the string is the SMEM-read + 36-row table lookup traced in §18.2–§18.3; a full string search for fuse/QFPROM/OTP terms (§18.4) finds no code path connecting any fuse/QFPROM call to this logic anywhere in `abl.elf`. |
+| Is `ro.boot.hwc` a hardcoded single constant baked into this ABL build? | **No** — it is a **3-way compiled-in table** (`CN`/`India`/`Global`), selected by `board_id`/`board_id_hwlevel`, not one fixed string. | **Shown directly**: the 36-row `aFlame_1` table dump in §18.2. |
+| Is `board_id`/`board_id_hwlevel` a value ABL computes/reads itself at cmdline-build time? | **No.** It is handed to ABL, already-computed, via a Qualcomm SMEM shared-memory lookup (item 135); ABL only matches it against its own table. | **Shown directly**: `GetBoardidFromSmem`/`sub_10018418` decompiled in §18.3, including the exact SMEM protocol GUID and item-id constant. |
+| Does ABL's own code say what *physically* produces `board_id`? | **Yes, in its own words**: ABL's debug-log format string for this exact value is `"read adc value: board id =%d, product_id:%d\n"` — i.e., ABL's own developers labeled this an ADC (analog-to-digital converter) reading. | **Shown directly** (it is a literal string inside `abl.elf`, at the exact log call that follows the SMEM fetch), but note this is ABL's *label* for a value it received from SMEM — ABL does not perform the ADC sampling itself in this binary. |
+| Is the actual ADC sampling / SMEM-item-135 write traced down to the exact pin/register? | **No — this remains unconfirmed.** `xbl_s.melf` has the right kind of SMEM+ADC infrastructure and a function literally named `sbl1_hw_platform_smem` (§18.5), consistent with being the writer, but this project's analysis of that file did not resolve function-level xrefs/decompilation the way it did for `abl.elf`, so the exact write site and the exact physical ADC channel/pin were **not** shown instruction-by-instruction. `aop.mbn` and a proper (non-forced) disassembly of `xbl_s.melf`/`xbl_config.elf` were not pursued further, as they were not needed to answer the question that mattered (see next row). |
+| **Does this change this project's practical conclusion — is `ro.boot.hwc` reachable/changeable by anything this project's repack touches (`system`/`vendor`/`product`/`system_ext`)?** | **No — confirmed even more strongly than before.** The value is assembled entirely inside the bootloader chain (`xbl_s`→SMEM item 135→`abl.elf`'s compiled-in 36-row table), via a board-identification signal ABL's own code labels an ADC reading, matched against a table **compiled into this specific `abl.elf` image** — none of this lives in any partition this project's repack ever modifies. | **Shown directly** for the `abl.elf` half of the chain (§18.2–§18.4); the unresolved `xbl_s.melf` write-site detail (§18.5) does not weaken this conclusion, since either way (ADC pin strap sampled fresh each boot, or some other per-unit hardware signal) the source sits strictly upstream of every partition this project repacks. |
+
+**Plain-language summary of what changed from §17:** §17 could only say "bootloader/cmdline-sourced, physical
+origin undetermined." This section **replaces "undetermined" with a specific, decompiled mechanism**: it is
+**not** a QFPROM/eFuse row (no such code path exists in `abl.elf`), and it is **not** a single hardcoded value
+either — it is a **board-identification value ABL's own code calls an "adc value," looked up against a 3-way
+compiled-in regional table** (`CN`/`India`/`Global`) baked into this exact `abl.elf` build. The owner's unit
+reads `board_id` 256 or 512, which this binary's table maps to `CN` — consistent with the India/Global rows
+existing in the very same binary for other board-ID ranges, i.e., this is the same ABL build Xiaomi ships across
+regional SKUs of `flame`, differing only in which hardware board-ID value each physical unit carries. One
+genuine gap remains open and is stated plainly rather than papered over: the exact ADC pin/register and the
+precise instruction that writes SMEM item 135 were not traced past `xbl_s.melf`'s string-level evidence, because
+that file's non-standard ELF header prevented the same depth of IDA analysis achieved for `abl.elf`. That residual
+gap does not change the project's practical conclusion, which was already established in §17.1 and is now
+reinforced by direct binary evidence.
+
+### 18.7 Housekeeping
+
+Per this project's existing convention: no firmware blobs or binary artifacts (`abl.elf`, `xbl_config.elf`,
+`xbl_s.melf`, `.i64` IDA databases, or any extracted bootloader content) were added to version control for this
+section. Nothing under `bundle/`, `jadx_src/`, `apks_out/`, or any previously-committed `cmp_os1/` content was
+modified. This update's only new material is this report section and the short dated follow-up note appended to
+`analysis/DECISIONS.md`'s 2026-12-28 entry.

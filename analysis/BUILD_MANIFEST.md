@@ -49,7 +49,10 @@ Built by `ci\patch_jar.py` from the ORIGINAL jar (plain zip of classesN.dex, no 
 
 | jar | partition path | original bytes | patched bytes | patches | changed dex | verified | sha256 |
 |---|---|---|---|---|---|---|---|
-| miui-services.jar | system_ext/framework/miui-services.jar | 12585410 | 12616239 | 1 | classes.dex | yes | bb666a416c2883159b74c68cc96f506f3aa8403383776105ed958d848b3d0c0d |
+| miui-services.jar (superseded 2027-01-01, see row below) | system_ext/framework/miui-services.jar | 12585410 | 12616239 | 1 | classes.dex | yes | bb666a416c2883159b74c68cc96f506f3aa8403383776105ed958d848b3d0c0d |
+| miui-services.jar | system_ext/framework/miui-services.jar | 12585410 | 12615587 | 4 | classes.dex | yes | f60ca765f03cda410b6831fc982bf165a474d4ac42095828f58e623223b86d3c |
 
-Not yet wired into `analysis/repack_manifest.tsv` / `analysis/repack_remove_manifest.tsv` (separate, concurrent task owns those files) -- output is `out/miui-services.jar`, needs a new row for partition `system_ext`, path `framework/miui-services.jar` once that task picks it up.
+2027-01-01: the 1-patch row above (closeCloudBackup only, BUILT+VERIFIED 2026-12-25) is superseded by the 4-patch row, which merges that same closeCloudBackup patch with 3 more (isLockRegion, isDeviceSupportLock, MiuiInitServer$1.onReceive -- region-lock/DLC removal, VERIFIED against real baksmali 2027-01-01). Built from `analysis/patches/miui-services_ACTIVE_2027-01-01.json` (the merge of `analysis/patches/miui-services.json` + `analysis/patches/miui-services_regionlock_dlc_SPECONLY.json`, both kept unmodified as historical evidence) with `ci/patch_jar.py apks_out/apk/system_ext/framework/miui-services.jar analysis/patches/miui-services_ACTIVE_2027-01-01.json out/miui-services.jar`. Verification: all 4 patched methods' `check_method`-style re-decode passed; only `classes.dex` changed; re-run this session produced byte-identical output to the prior same-session test build (`out/test/miui-services_combined.jar`, 12,615,587 bytes, same sha256) confirming determinism. Full detail: `analysis/DECISIONS.md` 2027-01-01 FOLLOW-UP.
+
+Now wired into `analysis/repack_manifest.tsv` -- row for partition `system_ext`, path `/framework/miui-services.jar`, pointing at GitHub release asset `repack-build-2027-01-01-miui-services/miui-services.jar` (the 4-patch build above).
 

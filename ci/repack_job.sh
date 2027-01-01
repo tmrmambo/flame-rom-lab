@@ -6,10 +6,15 @@
 # analysis/reports/firmware_repack/ci_repack_pipeline_design.md for the original design and
 # analysis/DECISIONS.md's 2027-01-01 "lpmake/avbtool wired in for real" entry for what changed, what was
 # verified locally first (avbtool CLI flags, confirmed against tools/avb/avbtool.py's own argparse source
-# on DESKTOP-EEP8ODE before being trusted in this script), and what is explicitly NOT done (system/ext4's
-# pre-existing embedded hashtree is NOT recomputed -- see step 7's own comment; FEC is deliberately
-# skipped, --do_not_generate_fec, because the external `fec` binary is not fetched by setup_tools.sh and
-# is not required for a disabled-verification image).
+# on DESKTOP-EEP8ODE before being trusted in this script). FEC is deliberately skipped for every
+# partition, --do_not_generate_fec, because the external `fec` binary is not fetched by setup_tools.sh
+# and is not required for a disabled-verification image.
+#
+# 2027-01-01 (later the same day): system (ext4)'s hashtree gap closed for real -- see steps 2b/4g/4h/4i
+# below and analysis/DECISIONS.md's follow-up entry of the same name. system_a.img's real ext4-data /
+# stale-stock-hashtree boundary is read fresh from THIS run's own avbtool info_image output (not
+# hardcoded), cross-checked against the previously-recorded 1377337344-byte figure, then the image is
+# explicitly truncated to that boundary before avbtool computes a brand-new real hashtree over it.
 #
 # Scope unchanged from the prior scaffold: EROFS-only milestone (product/system_ext/mi_ext) + vendor
 # (one removal) + system (ext4, htmlviewer write-back + AdServices delete); system_dlkm/odm/vendor_dlkm
@@ -64,6 +69,28 @@ fi
 lpdumps super.raw > "$OUT/lpdump_original.txt" 2>&1
 mkdir -p parts; lpunpack super.raw parts > "$OUT/lpunpack.txt" 2>&1
 log "lpunpack exit=$?"
+
+log "== 2b. system (ext4): read THIS run's own real AVB footer from the freshly-lpunpacked, pre-edit parts/system_a.img"
+# Not a hardcoded constant: avbtool itself parses the stock AvbFooter (magic 'AVBf' at image_size-64,
+# tools/avb/avbtool.py AvbFooter class, confirmed by reading the source on DESKTOP-EEP8ODE before this
+# was trusted) that Xiaomi's own build already appended after system_a.img's real ext4 data, every time
+# this job runs, against whatever firmware_url was actually passed -- so this is re-derived fresh each
+# run, not copied from analysis/DECISIONS.md's prior write-up (bundle/avb/system_a.txt /
+# vbmeta_system.txt, both pre-existing avbtool dumps against an earlier pull of the same firmware
+# version). Must run BEFORE steps 4d/4e touch the image, while the footer is still guaranteed untouched.
+python3 "$BIN/avbtool.py" info_image --image parts/system_a.img > "$OUT/avb_info_system_a_stock.txt" 2>&1
+SYSTEM_ORIG_SIZE=$(grep -m1 "Original image size:" "$OUT/avb_info_system_a_stock.txt" | grep -oE '[0-9]+')
+SYSTEM_TOTAL_SIZE_STOCK=$(stat -c %s parts/system_a.img)
+if [ -z "${SYSTEM_ORIG_SIZE:-}" ]; then
+  log "parts/system_a.img (this run's real stock pull) has NO parseable AVB footer -- cannot establish the real ext4-data/stale-hashtree boundary safely, stopping before any system-partition edit happens"
+  exit 1
+fi
+log "system_a.img stock facts (THIS run, pre-edit): total size $SYSTEM_TOTAL_SIZE_STOCK bytes, AVB footer 'Original image size' (= real ext4 filesystem data boundary; everything after it is Xiaomi's stock hashtree+FEC+vbmeta+footer) = $SYSTEM_ORIG_SIZE bytes"
+if [ "$SYSTEM_ORIG_SIZE" != "1377337344" ]; then
+  log "UNEXPECTED: this run's real system_a.img boundary ($SYSTEM_ORIG_SIZE bytes) does not match analysis/DECISIONS.md's previously-recorded figure (1377337344 bytes, from bundle/avb/system_a.txt and vbmeta_system.txt's 'system' descriptor) -- the firmware build may have changed since that evidence was captured, stopping rather than trusting a stale assumption"
+  exit 1
+fi
+log "confirmed: this run's real boundary matches the previously-recorded analysis/DECISIONS.md figure exactly (1377337344 bytes)"
 
 log "== 3. extract the touched EROFS partitions to trees (no mount needed)"
 mkdir -p extract
@@ -250,6 +277,83 @@ python3 "$HERE/ci/check_e2fsck_diff.py" "$SYS_OUT/e2fsck_before.txt" "$SYS_OUT/e
   || { log "system delete Phase 4 (e2fsck -fn strict gate) FAILED -- unexplained filesystem diff, stopping before lpmake"; exit 1; }
 log "system (ext4) AdServices deletion: all 4 phases OK, parts/system_a.img updated in place"
 
+log "== 4g. system (ext4): confirm the htmlviewer/AdServices edits left the total image size unchanged, then truncate to the REAL ext4-data boundary captured in step 2b"
+# steps 4d (ci/imgtest.py, in-place block overwrite + i_size shrink) and 4e (debugfs -w rm, which never
+# resizes an ext4 image -- ext4 has no online-shrink-the-container operation, only frees blocks inside
+# the existing fixed-size container) are both in-place edits that must not change system_a.img's total
+# byte size. Verified here, not assumed, before trusting SYSTEM_ORIG_SIZE (captured pre-edit in step 2b)
+# as still the correct cut point between real ext4 data and the now-stale stock hashtree+FEC+footer tail.
+SYSTEM_TOTAL_SIZE_AFTER_EDITS=$(stat -c %s parts/system_a.img)
+if [ "$SYSTEM_TOTAL_SIZE_AFTER_EDITS" != "$SYSTEM_TOTAL_SIZE_STOCK" ]; then
+  log "UNEXPECTED: system_a.img total size changed during the htmlviewer/AdServices edits ($SYSTEM_TOTAL_SIZE_STOCK -> $SYSTEM_TOTAL_SIZE_AFTER_EDITS bytes) -- the size-invariant assumption this step depends on is FALSE this run, stopping rather than truncate at a now-wrong offset"
+  exit 1
+fi
+log "confirmed: system_a.img total size is unchanged by this run's edits ($SYSTEM_TOTAL_SIZE_AFTER_EDITS bytes) -- the stock boundary at $SYSTEM_ORIG_SIZE bytes is still the correct cut point"
+# Explicit truncation, not avbtool's own existing-footer auto-detect-and-truncate fallback (which DOES
+# exist -- add_hashtree_footer() reads an AvbFooter at image_size-64 and truncates to
+# footer.original_image_size if found, tools/avb/avbtool.py ~line 3728 -- confirmed by reading the
+# source on DESKTOP-EEP8ODE) -- truncating here ourselves, to this step's own just-re-verified
+# SYSTEM_ORIG_SIZE, means the boundary actually used never silently depends on that stock footer still
+# being byte-for-byte intact after this run's own edits; it is always this step's explicit, checked value.
+cp parts/system_a.img "$W/system_a_with_stale_tree.img"
+truncate -s "$SYSTEM_ORIG_SIZE" parts/system_a.img
+log "truncated parts/system_a.img $SYSTEM_TOTAL_SIZE_AFTER_EDITS -> $(stat -c %s parts/system_a.img) bytes (dropped the stale stock hashtree+FEC+vbmeta+footer tail)"
+
+log "== 4h. system (ext4): avbtool add_hashtree_footer on the truncated (real-data-only) image -- same recipe as step 7's product/system_ext/mi_ext/vendor, partition_size 0"
+AVB_DESC="$W/avb_desc"; mkdir -p "$AVB_DESC"
+size_before=$(stat -c %s parts/system_a.img)
+python3 "$BIN/avbtool.py" add_hashtree_footer \
+  --image parts/system_a.img \
+  --partition_name system \
+  --partition_size 0 \
+  --hash_algorithm sha256 \
+  --do_not_generate_fec \
+  --do_not_append_vbmeta_image \
+  --output_vbmeta_image "$AVB_DESC/system.vbmeta" \
+  > "$OUT/avb_hashtree_system.txt" 2>&1
+rc=$?
+size_after=$(stat -c %s parts/system_a.img 2>/dev/null || echo "?")
+if [ "$rc" -ne 0 ]; then
+  log "avbtool add_hashtree_footer FAILED for system (exit=$rc) -- see $OUT/avb_hashtree_system.txt, stopping before lpmake"
+  exit 1
+fi
+log "add_hashtree_footer OK for system: parts/system_a.img (truncated to real data) grew $size_before -> $size_after bytes, descriptor $AVB_DESC/system.vbmeta"
+
+log "== 4i. system (ext4): read back the new descriptor (avbtool info_image) and sanity-check its fields against stock's own recorded values"
+python3 "$BIN/avbtool.py" info_image --image "$AVB_DESC/system.vbmeta" > "$OUT/avb_info_system_new_descriptor.txt" 2>&1
+NEW_IMAGE_SIZE=$(grep -m1 "Image Size:" "$OUT/avb_info_system_new_descriptor.txt" | grep -oE '[0-9]+')
+NEW_DATA_BS=$(grep -m1 "Data Block Size:" "$OUT/avb_info_system_new_descriptor.txt" | grep -oE '[0-9]+')
+NEW_HASH_BS=$(grep -m1 "Hash Block Size:" "$OUT/avb_info_system_new_descriptor.txt" | grep -oE '[0-9]+')
+NEW_ROOT_DIGEST=$(grep -m1 "Root Digest:" "$OUT/avb_info_system_new_descriptor.txt" | awk '{print $NF}')
+log "new system descriptor: Image Size=$NEW_IMAGE_SIZE Data Block Size=$NEW_DATA_BS Hash Block Size=$NEW_HASH_BS Root Digest=$NEW_ROOT_DIGEST (stock's own recorded values, for comparison: Image Size=$SYSTEM_ORIG_SIZE, Data Block Size=4096, Hash Block Size=4096, Hash Algorithm=sha256)"
+if [ "$NEW_IMAGE_SIZE" != "$SYSTEM_ORIG_SIZE" ] || [ "$NEW_DATA_BS" != "4096" ] || [ "$NEW_HASH_BS" != "4096" ] || [ -z "${NEW_ROOT_DIGEST:-}" ]; then
+  log "MISMATCH between the new system descriptor's fields and stock's recorded fields (or no real root digest) -- stopping, not shipping a descriptor that does not match the verified boundary"
+  exit 1
+fi
+log "new system hashtree descriptor's Image Size/Data Block Size/Hash Block Size all match stock's own recorded fields, and a real Root Digest is present -- boundary and descriptor both confirmed consistent"
+
+log "== 4j. system (ext4): independent self-check of the new hash tree with veritysetup (best-effort, does not gate the build)"
+# Not 'avbtool itself says it is fine' -- veritysetup is dm-verity's own separate userspace tool
+# (cryptsetup-bin package); avbtool's hashtree format (dm-verity version 1, sha256, salted) is the same
+# on-disk format the kernel dm-verity target and veritysetup both read, so a clean 'veritysetup verify'
+# is a genuinely independent re-walk of the tree against the root digest, not avbtool re-checking its
+# own output. Marked best-effort / non-gating: it depends on cryptsetup-bin installing successfully and
+# the dm-verity kernel module being usable on this specific ubuntu-latest runner, neither of which is
+# part of this project's already-approved tool list (ci/setup_tools.sh) or guaranteed here.
+VERITY_OUT="$OUT/verity_selfcheck_system.txt"
+: > "$VERITY_OUT"
+if sudo apt-get install -y -qq cryptsetup-bin >> "$VERITY_OUT" 2>&1 && command -v veritysetup >/dev/null 2>&1; then
+  NEW_SALT=$(grep -m1 "Salt:" "$OUT/avb_info_system_new_descriptor.txt" | awk '{print $NF}')
+  sudo veritysetup verify parts/system_a.img parts/system_a.img "$NEW_ROOT_DIGEST" \
+    --hash-offset="$NEW_IMAGE_SIZE" --data-block-size=4096 --hash-block-size=4096 \
+    --data-blocks=$((NEW_IMAGE_SIZE / 4096)) --salt="$NEW_SALT" --hash=sha256 \
+    >> "$VERITY_OUT" 2>&1
+  VERITY_RC=$?
+  log "veritysetup verify exit=$VERITY_RC (0 = tree independently confirmed internally consistent and matching the root digest; see $VERITY_OUT) -- best-effort, does not gate the build either way"
+else
+  log "veritysetup unavailable on this runner (cryptsetup-bin install failed or binary missing) -- skipped, best-effort only, see $VERITY_OUT"
+fi
+
 log "== 4f. product/etc/build.prop: persist.sys.computility.cpulevel/gpulevel 1 -> 5 (OWNER-APPROVED 2026-12-24)"
 # Scope decided precisely from analysis/PERF_BASELINE_DRAFT.md (read in full for this task, 2027-01-01):
 # that document's own section 5 table marks EXACTLY ONE row "OWNER 2026-12-24 已拍板执行" (row 6,
@@ -373,26 +477,20 @@ log "== 7. avbtool add_hashtree_footer: link vbmeta/vbmeta_system descriptors to
 # rebuilt partitions' hashtree descriptors are real (genuine root digest over genuine rebuilt content)
 # but lack the FEC the stock images had.
 #
-# Partition coverage, stated plainly (this is NOT full parity with stock's descriptor set):
+# Partition coverage, stated plainly:
 #   - product, system_ext, mi_ext, vendor: all 4 get a REAL hashtree footer appended in place to their
 #     freshly mkfs.erofs-rebuilt image (clean slate, no pre-existing tree to account for), and a REAL
 #     descriptor file pointing at that real root digest.
-#   - system (ext4) is DELIBERATELY NOT given a fresh hashtree footer this round. system_a.img, as
-#     pulled from the stock firmware, ALREADY carries a stock-computed hashtree+FEC appended after its
-#     ext4 data (confirmed from bundle/avb/vbmeta_system.txt's "system" descriptor: Image Size
-#     1377337344 + Tree Size 10854400 + FEC size 10977280 is within a few hundred KB of the partition's
-#     full 1399504896-byte allocation) -- and steps 4d/4e above edited ext4 DATA BLOCKS in place without
-#     touching or recomputing that trailing region, so it is now stale relative to the edited content.
-#     Correctly replacing it would require first establishing the exact byte offset where the ext4
-#     filesystem data ends and the old stock hashtree begins inside system_a.img (not established this
-#     session), then overwriting only that trailing region -- attempting this blind, by just appending a
-#     fresh footer after the image's current total size, would write hashtree+FEC data on top of / past
-#     the existing partition allocation incorrectly. This is an explicit, reported gap, not a silently
-#     skipped step: system_a.img is carried into lpmake/vbmeta_system with NO new descriptor for it, and
-#     vbmeta_system's own stock "system" hashtree descriptor is likewise NOT reproduced (we do not have
-#     a correct root digest for the post-edit content). Functionally this makes no difference under
-#     --flags 3 (verification is off regardless of which descriptors are or are not present), but it
-#     means system's linkage to vbmeta_system is NOT real this round, and that must not be misreported.
+#   - system (ext4) is handled EARLIER, in steps 2b/4g/4h/4i above (not here, since mkfs.erofs does not
+#     apply to it) -- it now ALSO gets a REAL hashtree footer: the confirmed real ext4-data boundary
+#     (1377337344 bytes, re-verified fresh against THIS run's own stock pull in step 2b, then
+#     re-verified unchanged by the htmlviewer/AdServices edits in step 4g) is used to truncate away the
+#     stale stock hashtree+FEC+footer tail BEFORE avbtool computes a brand-new tree, so the new
+#     descriptor's root digest is genuinely computed over real, current ext4 data only -- not over any
+#     leftover stale tree/FEC bytes, and not missing any real data either. $AVB_DESC/system.vbmeta
+#     (created in step 4h) is included below exactly like the other 4 partitions' descriptors.
+# AVB_DESC was already created in step 4h (system.vbmeta written there); mkdir -p is idempotent so this
+# is safe to repeat.
 AVB_DESC="$W/avb_desc"; mkdir -p "$AVB_DESC"
 HASHTREE_PARTS="product system_ext mi_ext vendor"
 for p in $HASHTREE_PARTS; do
@@ -472,12 +570,14 @@ if [ $? -ne 0 ] || [ ! -s "$OUT/super.img" ]; then
 fi
 log "img2simg OK: $OUT/super.img = $(stat -c %s "$OUT/super.img") bytes (sparse)"
 
-log "== 10. avbtool make_vbmeta_image: vbmeta_system.img (product+system_ext) and vbmeta.img (mi_ext+vendor), flags=3 unsigned"
+log "== 10. avbtool make_vbmeta_image: vbmeta_system.img (product+system+system_ext) and vbmeta.img (mi_ext+vendor), flags=3 unsigned"
 # Exact recipe already verified manually on DESKTOP-EEP8ODE earlier 2027-01-01 (avbtool make_vbmeta_image
 # --flags 3 --padding_size 4096, no --algorithm/--key => default Algorithm NONE) -- unchanged here except
 # for the added --include_descriptors_from_image pointing at step 7's real per-partition descriptor
-# files, so this vbmeta/vbmeta_system pair is genuinely linked to the rebuilt partitions' content, not
-# the bare zero-descriptor image the manual verification alone produced. No --chain_partition descriptor
+# files (step 4h's for system), so this vbmeta/vbmeta_system pair is genuinely linked to the rebuilt
+# partitions' content, not the bare zero-descriptor image the manual verification alone produced, and
+# now matches stock's own vbmeta_system descriptor SET (product+system+system_ext, bundle/avb/
+# vbmeta_system.txt) -- not just a subset of it. No --chain_partition descriptor
 # for recovery/vbmeta_system is added: the stock top-level vbmeta's chain descriptors only have meaning
 # if the chained partition is itself signed with a corresponding key, which vbmeta_system here is not
 # (Algorithm NONE, matching the verification-disabled design) -- adding an unusable chain descriptor
@@ -488,6 +588,7 @@ log "== 10. avbtool make_vbmeta_image: vbmeta_system.img (product+system_ext) an
 python3 "$BIN/avbtool.py" make_vbmeta_image \
   --flags 3 --padding_size 4096 \
   --include_descriptors_from_image "$AVB_DESC/product.vbmeta" \
+  --include_descriptors_from_image "$AVB_DESC/system.vbmeta" \
   --include_descriptors_from_image "$AVB_DESC/system_ext.vbmeta" \
   --output "$OUT/vbmeta_system.img" > "$OUT/avb_make_vbmeta_system.txt" 2>&1
 if [ $? -ne 0 ] || [ ! -s "$OUT/vbmeta_system.img" ]; then
@@ -503,7 +604,7 @@ if [ $? -ne 0 ] || [ ! -s "$OUT/vbmeta.img" ]; then
   log "avbtool make_vbmeta_image FAILED for vbmeta.img -- see $OUT/avb_make_vbmeta.txt, stopping"
   exit 1
 fi
-log "vbmeta_system.img = $(stat -c %s "$OUT/vbmeta_system.img") bytes (hashtree: product, system_ext)"
+log "vbmeta_system.img = $(stat -c %s "$OUT/vbmeta_system.img") bytes (hashtree: product, system, system_ext)"
 log "vbmeta.img         = $(stat -c %s "$OUT/vbmeta.img") bytes (hashtree: mi_ext, vendor)"
 python3 "$BIN/avbtool.py" info_image --image "$OUT/vbmeta.img"        > "$OUT/avb_info_vbmeta.txt" 2>&1
 python3 "$BIN/avbtool.py" info_image --image "$OUT/vbmeta_system.img" > "$OUT/avb_info_vbmeta_system.txt" 2>&1
@@ -518,14 +619,13 @@ AVB / verification:
   bootloader is already unlocked. Do not flash this vbmeta pair on a locked bootloader.
 
   Partition linkage, stated precisely:
-    - product, system_ext, mi_ext, vendor: each has a REAL avbtool add_hashtree_footer hashtree
-      descriptor computed over this run's actual rebuilt partition image (no FEC -- see
+    - product, system_ext, mi_ext, vendor, system: each has a REAL avbtool add_hashtree_footer hashtree
+      descriptor computed over this run's actual rebuilt/edited partition image (no FEC -- see
       analysis/DECISIONS.md for why FEC was omitted; harmless since verification is fully disabled).
-    - system (ext4): NOT given a new descriptor this round. Its own stock hashtree+FEC (appended after
-      its ext4 data by Xiaomi's build) is now stale relative to this run's htmlviewer/AdServices edits,
-      and this session did not establish where in the image that stock tree begins, so it was left
-      alone rather than risk overwriting live ext4 data with a mis-placed footer. No functional effect
-      under --flags 3, but system's link to vbmeta_system is NOT real in this build.
+      system (ext4) is the newest addition (2027-01-01 follow-up): its stock hashtree+FEC tail is
+      dropped (truncated) and a brand-new tree is computed over the real, current (post-htmlviewer/
+      AdServices-edit) ext4 data only, using the real ext4-data boundary re-confirmed fresh against
+      THIS run's own stock pull (steps 2b/4g/4h/4i) -- genuinely linked, not faked.
     - boot/dtbo/vendor_boot/recovery: untouched by this job, not repacked, their stock hash descriptors
       are not reproduced here (they are not part of super.img and this job never touches those files).
 

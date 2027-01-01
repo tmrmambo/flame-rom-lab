@@ -391,6 +391,33 @@ jobs:
           compression-level: 0
           retention-days: 3
 
+  e2fsdroid:
+    # ADDED 2027-01-01: one-shot feasibility test of the owner's proposed alternative to the
+    # debugfs-surgery system-partition edit mechanism -- feed e2fsdroid's `-d <base_fs>` a BaseFS
+    # map generated from THIS PROJECT'S OWN pre-edit system_a.img (not Xiaomi's lost internal
+    # build map), then rebuild system_a.img from a tree with the real htmlviewer+AdServices edits
+    # applied, and check whether untouched files' physical block positions reproduce. Builds
+    # e2fsdroid+mke2fs from source in CI (LonelyFool/e2fsdroid_and_mke2fs). Does not touch
+    # ci/repack_job.sh -- disposable verification only, see analysis/DECISIONS.md.
+    if: ${{ inputs.mode == 'e2fsdroid' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash ci/free_space.sh
+      - run: bash ci/setup_tools.sh
+      - name: Build e2fsdroid/mke2fs, extract system_a.img, run the -d basefs test, compare
+        env:
+          URL: ${{ inputs.firmware_url }}
+        run: bash ci/e2fsdroid_job.sh "$URL"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2fsdroid
+          path: e2fsdroid_out.tar.gz
+          compression-level: 0
+          retention-days: 3
+
   binstr:
     if: ${{ inputs.mode == 'binstr' }}
     runs-on: ubuntu-latest

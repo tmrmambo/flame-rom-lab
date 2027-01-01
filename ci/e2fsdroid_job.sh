@@ -1,0 +1,189 @@
+#!/usr/bin/env bash
+# e2fsdroid_job.sh <firmware_url>
+#
+# FOLLOW-UP 2027-01-01 (owner's new idea): feasibility test of feeding e2fsdroid's `-d <base_fs>`
+# with a BaseFS map generated from THIS PROJECT'S OWN pre-edit system_a.img (which we fully own),
+# instead of Xiaomi's lost internal build-time map, to see whether untouched files' physical block
+# positions reproduce when rebuilding system_a.img with the htmlviewer+AdServices edits applied.
+#
+# This does NOT touch ci/repack_job.sh. It is a standalone, disposable verification job.
+# See analysis/DECISIONS.md "FOLLOW-UP 2027-01-01: feasibility of rebuilding system_a.img from
+# scratch with the real AOSP mke2fs/e2fsdroid toolchain" for the prior research this builds on,
+# and the same file's second 2027-01-01 FOLLOW-UP entry (appended after this job runs) for the
+# real, empirical result.
+set -uo pipefail
+URL="${1:?firmware url required}"
+HERE="$PWD"; BIN="$HOME/lab-bin"; export PATH="$BIN:$PATH"
+W="$HOME/work"; mkdir -p "$W"; cd "$W"
+OUT="$HERE/e2fsdroid_out"; mkdir -p "$OUT"
+log() { echo "[$(date +%H:%M:%S)] $*" | tee -a "$OUT/log.txt"; }
+
+log "== 0. build e2fsdroid + mke2fs (LonelyFool/e2fsdroid_and_mke2fs: vendored libbase/libcutils/liblog/libselinux/libcrypto, clang, host x86_64)"
+sudo apt-get update -qq
+sudo apt-get install -y -qq clang zlib1g-dev android-sdk-libsparse-utils 2>&1 | tail -n 5
+git clone --depth 1 https://github.com/LonelyFool/e2fsdroid_and_mke2fs.git "$W/e2fsdroid_src" > "$OUT/clone.txt" 2>&1
+CLONE_RC=$?
+log "clone exit=$CLONE_RC"
+if [ "$CLONE_RC" -ne 0 ]; then
+  log "CLONE FAILED -- see clone.txt. Stopping (build step cannot proceed)."
+  cat "$OUT/clone.txt" | tee -a "$OUT/log.txt"
+  tar -czf "$HERE/e2fsdroid_out.tar.gz" -C "$HERE" e2fsdroid_out
+  exit 1
+fi
+( cd "$W/e2fsdroid_src" && bash make.sh ) > "$OUT/build.txt" 2>&1
+BUILD_RC=$?
+log "build.sh exit=$BUILD_RC"
+E2FSDROID_BIN="$W/e2fsdroid_src/contrib/android/e2fsdroid"
+MKE2FS_BIN="$W/e2fsdroid_src/misc/mke2fs"
+if [ ! -x "$E2FSDROID_BIN" ] || [ ! -x "$MKE2FS_BIN" ]; then
+  log "BUILD FAILED: one or both binaries not produced (e2fsdroid present=$([ -x "$E2FSDROID_BIN" ] && echo yes || echo no), mke2fs present=$([ -x "$MKE2FS_BIN" ] && echo yes || echo no))"
+  log "-- last 80 lines of build.txt:"
+  tail -n 80 "$OUT/build.txt" | tee -a "$OUT/log.txt"
+  tar -czf "$HERE/e2fsdroid_out.tar.gz" -C "$HERE" e2fsdroid_out
+  exit 1
+fi
+cp "$E2FSDROID_BIN" "$BIN/e2fsdroid_built"
+cp "$MKE2FS_BIN" "$BIN/mke2fs_built"
+log "build OK: $($BIN/e2fsdroid_built 2>&1 | head -n1 || true)"
+"$BIN/mke2fs_built" -V 2>&1 | tee "$OUT/mke2fs_version.txt"
+
+log "== 1. download + extract super.img -> parts/system_a.img (this project's own OS3 target, pre-edit, fully owned)"
+aria2c -x16 -s16 -k8M --file-allocation=none --summary-interval=0 --console-log-level=warn -o fw.tgz "$URL" || { log "DOWNLOAD FAILED"; exit 1; }
+tar -xzf fw.tgz --strip-components=1 --wildcards '*/images/super.img' && rm -f fw.tgz
+if file images/super.img | grep -qi sparse; then
+  simg2img images/super.img super.raw || { log "simg2img FAILED"; exit 1; }
+else
+  mv images/super.img super.raw
+fi
+mkdir -p parts
+lpunpack super.raw parts > "$OUT/lpunpack.txt" 2>&1
+LP_RC=$?
+log "lpunpack exit=$LP_RC"
+if [ ! -s parts/system_a.img ]; then log "parts/system_a.img MISSING after lpunpack -- stopping"; tail -n 40 "$OUT/lpunpack.txt"; exit 1; fi
+cp parts/system_a.img "$W/system_a_original.img"
+ORIG_SIZE=$(stat -c%s "$W/system_a_original.img")
+sha256sum "$W/system_a_original.img" | tee "$OUT/original.sha256"
+log "original system_a.img size=$ORIG_SIZE bytes"
+
+log "== 2. real superblock parameters of THIS ACTUAL original image (not guessed, not from an old note)"
+dumpe2fs -h "$W/system_a_original.img" > "$OUT/dumpe2fs_original.txt" 2>&1
+cat "$OUT/dumpe2fs_original.txt" | tee -a "$OUT/log.txt"
+BLOCK_SIZE=$(awk -F': +' '/^Block size:/{print $2}' "$OUT/dumpe2fs_original.txt")
+BLOCK_COUNT=$(awk -F': +' '/^Block count:/{print $2}' "$OUT/dumpe2fs_original.txt")
+INODE_COUNT=$(awk -F': +' '/^Inode count:/{print $2}' "$OUT/dumpe2fs_original.txt")
+INODE_SIZE=$(awk -F': +' '/^Inode size:/{print $2}' "$OUT/dumpe2fs_original.txt")
+FS_UUID=$(awk -F': +' '/^Filesystem UUID:/{print $2}' "$OUT/dumpe2fs_original.txt")
+HASH_SEED=$(awk -F': +' '/^Directory Hash Seed:/{print $2}' "$OUT/dumpe2fs_original.txt")
+FEATURES=$(awk -F': +' '/^Filesystem features:/{print $2}' "$OUT/dumpe2fs_original.txt")
+log "parsed: block_size=$BLOCK_SIZE block_count=$BLOCK_COUNT inode_count=$INODE_COUNT inode_size=$INODE_SIZE uuid=$FS_UUID hash_seed=$HASH_SEED"
+log "parsed features: $FEATURES"
+# Build an -O feature string: keep every real feature word, turn OFF anything mke2fs would default-ON
+# that this image does NOT have (resize_inode, flex_bg are the two known absentees per prior research;
+# re-verify against the real $FEATURES string rather than assume).
+OFEAT="$(echo "$FEATURES" | tr ' ' ',')"
+for off in resize_inode flex_bg metadata_csum 64bit; do
+  case ",$FEATURES," in *",$off,"*) ;; *) OFEAT="$OFEAT,^$off" ;; esac
+done
+log "mke2fs -O string: $OFEAT"
+
+log "== 3. generate the BaseFS map of the ORIGINAL image via 'e2fsdroid -D' (pure extraction: no -f, no -s, no android_configure flags)"
+"$BIN/e2fsdroid_built" -D "$OUT/base_fs_original.txt" -a /system "$W/system_a_original.img" > "$OUT/basefs_extract.txt" 2>&1
+BFS_RC=$?
+log "e2fsdroid -D exit=$BFS_RC"
+cat "$OUT/basefs_extract.txt" | tee -a "$OUT/log.txt"
+BFS_LINES=$(wc -l < "$OUT/base_fs_original.txt" 2>/dev/null || echo 0)
+log "base_fs_original.txt lines=$BFS_LINES (expect ~ number of regular files, header included)"
+head -n 15 "$OUT/base_fs_original.txt" | tee -a "$OUT/log.txt"
+if [ "$BFS_RC" -ne 0 ] || [ "$BFS_LINES" -lt 2 ]; then
+  log "BaseFS extraction FAILED or produced an empty/near-empty map -- this falsifies the whole approach for this run, stopping before population"
+  tar -czf "$HERE/e2fsdroid_out.tar.gz" -C "$HERE" e2fsdroid_out
+  exit 1
+fi
+
+log "== 4. rdump the original image's full file tree (debugfs, same primitive already used by imgtest.py/system_delete_*.py)"
+rm -rf "$W/tree_orig"; mkdir -p "$W/tree_orig"
+debugfs -R "rdump / $W/tree_orig" "$W/system_a_original.img" > "$OUT/rdump.txt" 2>&1
+RDUMP_FILES=$(find "$W/tree_orig" -type f | wc -l)
+log "rdump exit observed via file count: files=$RDUMP_FILES"
+tail -n 20 "$OUT/rdump.txt" | tee -a "$OUT/log.txt"
+
+log "== 5. build the NEW tree: copy of tree_orig + htmlviewer replace (1 file) + 23 AdServices deletes"
+rm -rf "$W/tree_new"; cp -a "$W/tree_orig" "$W/tree_new"
+HTMLVIEWER_URL="https://github.com/tmrmambo/flame-rom-lab/releases/download/pilot-htmlviewer-1/HTMLViewer_patched.apk"
+curl -fsSL --retry 3 -o "$W/htmlviewer_patched.apk" "$HTMLVIEWER_URL" || { log "HTMLViewer download FAILED"; exit 1; }
+HV_DEST="$W/tree_new/priv-app/HTMLViewer/HTMLViewer.apk"
+if [ ! -f "$HV_DEST" ]; then
+  found=$(find "$W/tree_new" -iname 'HTMLViewer.apk' | head -n1)
+  [ -n "$found" ] && HV_DEST="$found"
+fi
+if [ ! -f "$HV_DEST" ]; then log "htmlviewer target not found anywhere in tree_new -- stopping"; exit 1; fi
+HV_REL="/${HV_DEST#$W/tree_new/}"
+cp "$W/htmlviewer_patched.apk" "$HV_DEST"
+log "htmlviewer replaced at tree-relative path $HV_REL (size now $(stat -c%s "$HV_DEST"))"
+echo "$HV_REL" > "$OUT/htmlviewer_rel_path.txt"
+
+REMOVE_MANIFEST="$HERE/analysis/repack_remove_manifest.tsv"
+removed=0; removed_list="$OUT/removed_paths.txt"; : > "$removed_list"
+missing=0
+while IFS=$'\t' read -r part path; do
+  case "$part" in ''|'#'*|partition) continue ;; esac
+  [ "$part" = "system" ] || continue
+  target="$W/tree_new$path"
+  if [ -f "$target" ]; then
+    rm -f "$target"
+    removed=$((removed+1))
+    echo "$path" >> "$removed_list"
+  else
+    log "REMOVE TARGET MISSING in tree_new: $path"
+    missing=$((missing+1))
+  fi
+done < "$REMOVE_MANIFEST"
+log "removed=$removed missing=$missing (expect removed=23 missing=0)"
+
+log "== 6. mke2fs: empty ext4 shell with the REAL original image's own superblock parameters"
+rm -f "$W/new_system_a.img"
+"$BIN/mke2fs_built" -F -q -t ext4 -b "$BLOCK_SIZE" -I "$INODE_SIZE" -L "/" -m 0 \
+  -O "$OFEAT" \
+  -U "$FS_UUID" \
+  -E "hash_seed=$HASH_SEED" \
+  "$W/new_system_a.img" "$BLOCK_COUNT" > "$OUT/mke2fs_run.txt" 2>&1
+MKE2FS_RC=$?
+log "mke2fs exit=$MKE2FS_RC"
+cat "$OUT/mke2fs_run.txt" | tee -a "$OUT/log.txt"
+if [ "$MKE2FS_RC" -ne 0 ] || [ ! -s "$W/new_system_a.img" ]; then
+  log "mke2fs FAILED -- stopping before e2fsdroid population"
+  tar -czf "$HERE/e2fsdroid_out.tar.gz" -C "$HERE" e2fsdroid_out
+  exit 1
+fi
+
+log "== 7. e2fsdroid -s -d <base_fs_original.txt> -f tree_new -a /system: the actual test"
+"$BIN/e2fsdroid_built" -e -s \
+  -d "$OUT/base_fs_original.txt" \
+  -a /system \
+  -f "$W/tree_new" \
+  "$W/new_system_a.img" > "$OUT/e2fsdroid_populate.txt" 2>&1
+POP_RC=$?
+log "e2fsdroid populate exit=$POP_RC"
+cat "$OUT/e2fsdroid_populate.txt" | tee -a "$OUT/log.txt"
+NEW_SIZE=$(stat -c%s "$W/new_system_a.img" 2>/dev/null || echo 0)
+log "new_system_a.img size=$NEW_SIZE bytes (raw ext4, -e disables Android-sparse output so this is directly comparable to original's raw bytes)"
+
+log "== 8. e2fsck -fn on the new image"
+e2fsck -fn "$W/new_system_a.img" > "$OUT/e2fsck_new.txt" 2>&1
+E2FSCK_RC=$?
+log "e2fsck -fn exit=$E2FSCK_RC (0=clean)"
+cat "$OUT/e2fsck_new.txt" | tee -a "$OUT/log.txt"
+
+log "== 9. compare: sample unchanged files' physical block positions, original vs new; htmlviewer + AdServices status"
+cp "$HERE/ci/e2fsdroid_compare.py" "$W/e2fsdroid_compare.py"
+python3 "$W/e2fsdroid_compare.py" \
+  "$W/system_a_original.img" "$W/new_system_a.img" "$W/tree_orig" \
+  "$HV_REL" "$removed_list" \
+  --orig-size "$ORIG_SIZE" --new-size "$NEW_SIZE" \
+  --out "$OUT/compare_report.json" 2>&1 | tee "$OUT/compare.txt"
+log "compare report written to compare_report.json (see compare.txt for the human-readable log above)"
+
+log "== DONE =="
+cp "$OUT/dumpe2fs_original.txt" "$OUT/" 2>/dev/null || true
+tar -czf "$HERE/e2fsdroid_out.tar.gz" -C "$HERE" e2fsdroid_out
+ls -la "$HERE/e2fsdroid_out.tar.gz"

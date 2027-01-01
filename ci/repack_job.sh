@@ -67,6 +67,16 @@ while IFS=$'\t' read -r part path url; do
     cp -p "$tmp" "$dest"
     log "injected $part$path <- $url"
     injected=$((injected+1))
+    # fs-verity sidecar cleanup: mkfs.erofs has no fs-verity support and the EROFS kernel driver
+    # doesn't implement fs-verity either (see analysis/DECISIONS.md 2027-01-01 "fsv_meta" follow-up),
+    # so these .fsv_meta files are unread build leftovers -- but an old sidecar sitting next to a file
+    # we just replaced is stale and misleading, so drop it if present. Only touches files this project
+    # actually changed; the other ~1045 untouched .fsv_meta siblings are left exactly as they were.
+    fsv="$(dirname "$dest")/$(basename "$dest").fsv_meta"
+    if [ -f "$fsv" ]; then
+      rm -f "$fsv"
+      log "removed stale sidecar $part$path.fsv_meta (fs-verity unsupported by mkfs.erofs/EROFS driver, see DECISIONS.md)"
+    fi
   else
     log "FETCH FAILED $part$path <- $url"
   fi
@@ -101,6 +111,14 @@ while IFS=$'\t' read -r part path; do
   rm -f "$target"
   log "removed $part$path"
   removed=$((removed+1))
+  # Same fs-verity sidecar cleanup as the injection loop above: if this deleted file had a
+  # .fsv_meta sibling, it now points at nothing meaningful -- remove it too rather than leave a
+  # dangling, mismatched sidecar for a file that no longer exists in the tree.
+  fsv="$(dirname "$target")/$(basename "$target").fsv_meta"
+  if [ -f "$fsv" ]; then
+    rm -f "$fsv"
+    log "removed stale sidecar $part$path.fsv_meta (file deleted, fs-verity unsupported anyway)"
+  fi
 done < "$REMOVE_MANIFEST"
 log "removed=$removed"
 

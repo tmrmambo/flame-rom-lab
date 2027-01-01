@@ -71,8 +71,8 @@ fi
 ( cd "$W/e2fsdroid_src" && bash make.sh ) > "$OUT/build.txt" 2>&1
 BUILD_RC=$?
 log "build.sh exit=$BUILD_RC"
-E2FSDROID_BIN="$W/e2fsdroid_src/contrib/android/e2fsdroid"
-MKE2FS_BIN="$W/e2fsdroid_src/misc/mke2fs"
+E2FSDROID_BIN="$W/e2fsdroid_src/e2fsprogs/contrib/android/e2fsdroid"
+MKE2FS_BIN="$W/e2fsdroid_src/e2fsprogs/misc/mke2fs"
 if [ ! -x "$E2FSDROID_BIN" ] || [ ! -x "$MKE2FS_BIN" ]; then
   log "BUILD FAILED: one or both binaries not produced (e2fsdroid present=$([ -x "$E2FSDROID_BIN" ] && echo yes || echo no), mke2fs present=$([ -x "$MKE2FS_BIN" ] && echo yes || echo no))"
   log "-- last 80 lines of build.txt:"

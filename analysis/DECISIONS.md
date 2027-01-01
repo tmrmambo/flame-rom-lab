@@ -801,3 +801,98 @@ this project's shipping answer.** Two independent blockers, either one alone wou
   editing what already works.
 - Recommendation: close this exploration. Keep `debugfs` surgery (already integration-tested, already proven
   twice in CI) as the project's one and only system-partition edit mechanism going forward.
+
+## FOLLOW-UP 2027-01-01: `lpmake` (super.img rebuild) and `avbtool` (real vbmeta/vbmeta_system) WIRED INTO `ci/repack_job.sh` FOR REAL -- first successful end-to-end `mode=repack` run that actually produces `super.img`/`vbmeta.img`/`vbmeta_system.img`
+
+- **Trigger:** owner asked to close the two remaining gaps from this same day's earlier FOLLOW-UP ("owner said
+  'go implement it in CI'" -- run `53117879338`): steps 6/7 of `ci/repack_job.sh` (`lpmake` and real `avbtool
+  make_vbmeta_image`) were still log-only templates, so that run's artifact had no `super.img`/`vbmeta.img`/
+  `vbmeta_system.img`. Task: wire both in for real, trigger a real `mode=repack` run, and report honestly
+  whether the result is an actually-coherent, partition-content-linked image or not.
+
+### 1. Ordering bug found and fixed before touching anything else
+`product/etc/build.prop`'s owner-approved `persist.sys.computility.cpulevel/gpulevel` edit (old step 8) ran
+**textually after** step 5's `mkfs.erofs` rebuild of the `product` EROFS tree -- so the edit landed in the
+loose extracted directory after `product_a.img` had already been built from the pre-edit tree. The script's own
+log line claimed success every time, but the edit never actually reached any built image in any prior run
+(including `53117879338`, which never got far enough to matter since `lpmake` was a template). Fixed by moving
+the edit to a new step 4f, immediately before step 5. No prior run's `repack_out.tar.gz` ever contained a
+product image that had this edit, despite the log claiming otherwise -- stated plainly since it contradicts
+what earlier entries in this file imply.
+
+### 2. `avbtool` step (new step 7) -- real per-partition hashtree descriptors, verified before trusting
+CLI flags were read directly from `tools/avb/avbtool.py`'s own argparse source (not memory) before use:
+`add_hashtree_footer --image <img> --partition_name <name> --partition_size 0 --hash_algorithm sha256
+--do_not_generate_fec --do_not_append_vbmeta_image --output_vbmeta_image <desc.vbmeta>`. `--partition_size 0`
+means (per the function's own docstring) "put it right at the end" -- avbtool grows the image in place to
+exactly data+hashtree size, no size guess needed. `--do_not_generate_fec` is deliberate: avbtool shells out to
+an external `fec` binary (confirmed by reading its own `subprocess.Popen(['fec', ...])` calls) that
+`ci/setup_tools.sh` never fetches and isn't an apt package -- omitting FEC is harmless since verification is
+fully disabled (`--flags 3`) anyway. Before trusting this in CI, ran the exact same command locally on
+`DESKTOP-EEP8ODE` against a throwaway 5 MB random test image: the image genuinely grew by the hashtree size,
+and `avbtool info_image` on the output descriptor showed a real computed Root Digest, then successfully
+combined with `make_vbmeta_image --flags 3 --include_descriptors_from_image` into a `Flags: 3` / `Algorithm:
+NONE` vbmeta carrying that real descriptor -- confirming the whole chain before it ran against real partitions.
+
+Coverage, stated precisely (NOT full parity with stock's descriptor set, by design and for a concrete reason):
+`product`, `system_ext`, `mi_ext`, `vendor` each got a REAL hashtree footer appended to their freshly
+`mkfs.erofs`-rebuilt image (clean slate) and a real descriptor file. `system` (ext4) deliberately got NO new
+descriptor: its stock hashtree+FEC (already embedded after the ext4 data, confirmed from
+`bundle/avb/vbmeta_system.txt`'s own "system" descriptor sizes) is now stale after the htmlviewer/AdServices
+edits, and this session did not establish the exact byte offset where the ext4 data ends and that stock tree
+begins inside `system_a.img` -- blindly appending a fresh footer risked writing past/into live ext4 data.
+Harmless under `--flags 3` (nothing is ever checked) but `system`'s link to `vbmeta_system` is **not real** in
+this build, and the artifact's own `FLASHING_README.txt` says so explicitly. No `--chain_partition` descriptor
+either: chaining to an unsigned (`Algorithm NONE`) `vbmeta_system` would be a verification relationship that
+does not actually exist -- omitted rather than faked.
+
+### 3. `lpmake` step (new step 8) -- real invocation, real budget check, real group/metadata values
+Flag format (`--device name:size`, `--group name:size`, `--partition name:attrs:size:group`, `--image
+name=file`, `--virtual-ab`) was verified against the current AOSP `system/extras/partition_tools/lpmake.cc`
+source (fetched from googlesource, not assumed from memory) -- this caught a real omission before it shipped:
+the original template had no `--virtual-ab` flag, which would have produced a structurally different (non
+virtual-A/B) metadata header than stock's own `Header flags: virtual_ab_device`. Added it. `META_SIZE`,
+`META_SLOTS`, `SUPER_SIZE`, and both groups' max sizes are parsed at runtime from this run's own
+`lpdump_original.txt` (regex against the real text, fails loudly if any field is missing) -- nothing hardcoded.
+The 8-partition byte budget is asserted at runtime, not assumed: this run's real post-rebuild sizes summed to
+**6,460,829,696 bytes** against a **7,715,422,208-byte** `qti_dynamic_partitions_a` budget (parsed from this
+run's own lpdump, not a remembered constant) -- **1,254,592,512 bytes of slack**, comfortably under budget, so
+the script proceeded; had it been over, the script's own gate would have stopped and said so instead of
+truncating anything.
+
+### 4. Real end-to-end run -- `53121369786`, triggered via `gh workflow run lab.yml -f mode=repack --ref main`, SUCCEEDED, ~15m55s, no failures anywhere in the log
+Per-partition real growth after `avbtool add_hashtree_footer` (mkfs.erofs output -> post-hashtree): `product`
+2,936,516,608 -> 2,959,642,624; `system_ext` 872,026,112 -> 878,899,200; `mi_ext` 426,242,048 -> 429,604,864;
+`vendor` 724,447,232 -> 730,157,056 bytes. `lpmake` produced `super_new.raw` = **7,725,907,968 bytes**, exactly
+matching the parsed `SUPER_SIZE` (a strong correctness signal -- a wrong invocation would not land on that
+exact number). `img2simg` produced `repack_out/super.img` = **6,455,745,184 bytes** (sparse). `avbtool
+make_vbmeta_image` produced `repack_out/vbmeta_system.img` and `repack_out/vbmeta.img`, both **4,096 bytes**
+(`Flags: 3`, `Algorithm: NONE`, padded to the 4096-byte floor -- the real descriptor payload is only a few
+hundred bytes, so the padding dominates the file size; this is expected, not a sign of an empty file).
+
+**Artifact downloaded and independently verified on `DESKTOP-EEP8ODE`** (`repack_out.tar.gz`, 4,690,572,875
+bytes, fetched via the GitHub REST API + `curl` after `gh run download` itself stalled repeatedly on this large
+a file -- confirmed by re-checking the file against the API's own reported `size_in_bytes`, byte-for-byte
+match): extracted and confirmed present, real, non-zero, matching the run log exactly: `super.img`
+(6,455,745,184 bytes), `vbmeta.img` (4,096 bytes), `vbmeta_system.img` (4,096 bytes), plus `lpdump_rebuilt.txt`,
+`avb_info_vbmeta.txt`/`avb_info_vbmeta_system.txt`, and all the per-step logs. Read `lpdump_rebuilt.txt`
+directly: **`Metadata version: 10.2`, `Header flags: virtual_ab_device`, both groups at 7,715,422,208 bytes,
+all 8 logical partitions present with `readonly` attributes** -- structurally faithful to
+`lpdump_original.txt`, confirmed by direct comparison, not assumed. Read `avb_info_vbmeta.txt` /
+`avb_info_vbmeta_system.txt` directly: both show real, non-placeholder Hashtree descriptors with genuine Root
+Digests (e.g. `product`: Image Size 2936516608, Root Digest `51aafbcdb9b68aaa4e29e38d9189a9edc53ebda306e961c42963803b4101f02c`;
+`mi_ext`, `vendor`, `system_ext` likewise) -- these are real digests of this run's actual rebuilt partition
+content, not the empty-descriptor placeholder the earlier manual verification alone produced.
+
+### 5. What this is, and is not, stated plainly
+This is the **first `mode=repack` run that actually emits `super.img`/`vbmeta.img`/`vbmeta_system.img`**, and 4
+of the 5 touched partitions (`product`, `system_ext`, `mi_ext`, `vendor`) are genuinely, verifiably linked to
+their real rebuilt content via real AVB hashtree descriptors -- not a bare, content-blind `--flags 3` vbmeta.
+It is **not** a fully faithful reproduction of stock's AVB structure: `system`'s descriptor is missing (by
+deliberate, documented choice, harmless only because verification is disabled), FEC is omitted from all 4 real
+descriptors, and no chain-partition/signing relationship exists anywhere (unsigned throughout, matching the
+owner's already-approved verification-disabled design). **No real device has been flashed.** Per this task's
+explicit scope, flashing is a separate, owner-present step that was not started and will not be started from
+this session. Whether the rebuilt `super.img`/`vbmeta` pair is actually accepted by this device's bootloader
+and boots is therefore still unverified -- "the script completed without error and the structure looks right
+on paper" is not the same claim as "this boots," and this entry does not make the latter claim.

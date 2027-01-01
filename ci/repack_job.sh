@@ -1,16 +1,23 @@
 #!/usr/bin/env bash
 # repack_job.sh <firmware_url>
 #
-# SCAFFOLD -- design + partial implementation, NOT exercised in CI yet. See
-# analysis/reports/firmware_repack/ci_repack_pipeline_design.md for the full writeup, open items and why
-# this is scoped the way it is (EROFS-only: product/system_ext/mi_ext, plus vendor added 2026-12-25 for
-# exactly one removal (mi_thermald); system_a/ext4 and every other unmodified dynamic partition are left
-# byte-identical).
+# 2027-01-01: lpmake (super.img rebuild) and avbtool make_vbmeta_image (vbmeta/vbmeta_system) are now
+# real, wired-in steps (see steps 6-10 below) -- this is no longer a pure scaffold for those two. See
+# analysis/reports/firmware_repack/ci_repack_pipeline_design.md for the original design and
+# analysis/DECISIONS.md's 2027-01-01 "lpmake/avbtool wired in for real" entry for what changed, what was
+# verified locally first (avbtool CLI flags, confirmed against tools/avb/avbtool.py's own argparse source
+# on DESKTOP-EEP8ODE before being trusted in this script), and what is explicitly NOT done (system/ext4's
+# pre-existing embedded hashtree is NOT recomputed -- see step 7's own comment; FEC is deliberately
+# skipped, --do_not_generate_fec, because the external `fec` binary is not fetched by setup_tools.sh and
+# is not required for a disabled-verification image).
 #
-# Needs analysis/repack_manifest.tsv to have real source_url values (currently all TODO) before step 3
-# can do anything -- see design doc section "Open items", item 1. Until then this job will download the
-# firmware, unpack super.img, extract the 4 EROFS trees, report what IS and ISN'T injectable, and stop
-# before rebuilding -- it will not silently produce a broken image.
+# Scope unchanged from the prior scaffold: EROFS-only milestone (product/system_ext/mi_ext) + vendor
+# (one removal) + system (ext4, htmlviewer write-back + AdServices delete); system_dlkm/odm/vendor_dlkm
+# and every other unmodified dynamic partition are carried through byte-identical.
+#
+# Needs analysis/repack_manifest.tsv to have real source_url values before step 4 can inject anything --
+# see design doc "Open items" item 1. If nothing is injected this job still stops early (see step 4) --
+# it will not silently produce a broken image.
 set -uo pipefail
 URL="${1:?firmware url required}"
 HERE="$PWD"; BIN="$HOME/lab-bin"; export PATH="$BIN:$PATH"
@@ -18,7 +25,7 @@ W="$HOME/work"; mkdir -p "$W"; cd "$W"
 OUT="$HERE/repack_out"; mkdir -p "$OUT"
 log() { echo "[$(date +%H:%M:%S)] $*" | tee -a "$OUT/log.txt"; }
 
-TOUCHED_PARTS="product system_ext mi_ext vendor system"   # EROFS milestone (product/system_ext/mi_ext) + vendor (one removal) + system (ext4, added 2027-01-01, see below).
+TOUCHED_PARTS="product system_ext mi_ext vendor system"   # EROFS milestone (product/system_ext/mi_ext) + vendor (one removal) + system (ext4, see below).
 # vendor added 2026-12-25 for exactly one removal: the mi_thermald native daemon binary + its init.rc
 # service stanza (analysis/reports/perf_cleanup/mi_thermald_full_function_inventory.md,
 # PERF_BASELINE_DRAFT.md section 7.A.6). Confirmed EROFS from real extracted evidence, not assumed from
@@ -38,6 +45,10 @@ TOUCHED_PARTS="product system_ext mi_ext vendor system"   # EROFS milestone (pro
 # has never had kernel write support (it is a build-time-only, permanently-read-only-by-design ext4
 # feature), not a permissions or CI-environment quirk. See analysis/DECISIONS.md 2027-01-01 entry for
 # the full evidence. debugfs stays the method.
+#
+# All 8 *_a logical partitions in group qti_dynamic_partitions_a (per bundle/meta/lpdump.txt /
+# lpdump_original.txt): odm, product, system, system_dlkm, system_ext, vendor, vendor_dlkm, mi_ext.
+ALL_PARTS_A="odm product system system_dlkm system_ext vendor vendor_dlkm mi_ext"
 
 log "== 1. download + extract super.img"
 aria2c -x16 -s16 -k8M --file-allocation=none --summary-interval=0 --console-log-level=warn -o fw.tgz "$URL" \
@@ -239,42 +250,7 @@ python3 "$HERE/ci/check_e2fsck_diff.py" "$SYS_OUT/e2fsck_before.txt" "$SYS_OUT/e
   || { log "system delete Phase 4 (e2fsck -fn strict gate) FAILED -- unexplained filesystem diff, stopping before lpmake"; exit 1; }
 log "system (ext4) AdServices deletion: all 4 phases OK, parts/system_a.img updated in place"
 
-log "== 5. rebuild the touched EROFS images (mkfs.erofs)"
-# TODO: flags below are the documented defaults (lz4 compression, SELinux labels from the pulled
-# file_contexts); they are NOT yet verified to reproduce the original "0padding, 4K block" layout
-# byte-for-byte. That only affects image-diff size, not correctness, but should be tightened after a
-# first real run (compare against bundle/meta/stage_log.txt-era image_facts for each partition).
-CTXDIR="$HERE/apks_out/meta/ctx"
-declare -A CTXFILE=( [product]="product_file_contexts" [system_ext]="system_ext_file_contexts" [mi_ext]="" [vendor]="vendor_file_contexts" )
-for p in $TOUCHED_PARTS; do
-  [ -d "extract/$p" ] || continue
-  ctx_args=()
-  cf="${CTXFILE[$p]:-}"
-  if [ -n "$cf" ] && [ -f "$CTXDIR/$cf" ]; then ctx_args=(--file-contexts "$CTXDIR/$cf"); fi
-  mkfs.erofs -zlz4 "${ctx_args[@]}" "parts/${p}_a.img.new" "extract/$p" > "$OUT/mkfs_${p}.txt" 2>&1 \
-    && log "rebuilt $p: $(stat -c %s "parts/${p}_a.img.new") bytes (was $(stat -c %s "parts/${p}_a.img"))" \
-    || { log "mkfs.erofs FAILED for $p"; exit 1; }
-  mv "parts/${p}_a.img.new" "parts/${p}_a.img"
-done
-
-log "== 6. lpmake: re-pack super.raw with the rebuilt images, everything else unchanged"
-# TODO: this is a template, not a verified command. Group/partition layout (names, qti_dynamic_partitions_a
-# max size 7715422208 bytes, metadata-size 65536, metadata-slots 3) is read back from lpdump_original.txt
-# (see bundle/meta/lpdump.txt in the already-pulled bundle for the authoritative values at analysis time).
-# A real run must (a) recompute total bytes of all 8 *_a images against the group max and FAIL LOUD if over
-# budget, not silently truncate, and (b) decide whether *_b slots stay empty (as pulled) or need placeholder
-# zero-length declarations for lpmake to accept the layout.
-log "lpmake step intentionally left as a template -- see design doc section 4 step 6. Not run."
-log "Would be roughly: lpmake --metadata-size 65536 --metadata-slots 3 --device super:<super_size> \\"
-log "  --group qti_dynamic_partitions_a:7715422208 --group qti_dynamic_partitions_b:7715422208 \\"
-log "  --partition odm_a:readonly:<sz>:qti_dynamic_partitions_a --image odm_a=parts/odm_a.img \\"
-log "  ... (one pair per partition, sizes from 'stat -c %s') --sparse --output super_new.img"
-
-log "== 7+. vbmeta (flags=3, unsigned) -- also a template pending a real rebuilt super.img to pair it with"
-log "python3 \$BIN/avbtool.py make_vbmeta_image --flags 3 --padding_size 4096 --output vbmeta_new.img"
-log "python3 \$BIN/avbtool.py make_vbmeta_image --flags 3 --padding_size 4096 --output vbmeta_system_new.img"
-
-log "== 8. product/etc/build.prop: persist.sys.computility.cpulevel/gpulevel 1 -> 5 (OWNER-APPROVED 2026-12-24)"
+log "== 4f. product/etc/build.prop: persist.sys.computility.cpulevel/gpulevel 1 -> 5 (OWNER-APPROVED 2026-12-24)"
 # Scope decided precisely from analysis/PERF_BASELINE_DRAFT.md (read in full for this task, 2027-01-01):
 # that document's own section 5 table marks EXACTLY ONE row "OWNER 2026-12-24 已拍板执行" (row 6,
 # persist.sys.computility.cpulevel/gpulevel 1->5) -- confirmed NON-throttling (2.6节: consumed by
@@ -296,6 +272,14 @@ log "== 8. product/etc/build.prop: persist.sys.computility.cpulevel/gpulevel 1 -
 #     review in the document's own words, not wired in here.
 # If the owner later approves any of the above, they need their OWN follow-up entry in this script and
 # in analysis/DECISIONS.md -- not silently bundled into this step.
+#
+# ORDERING BUG FIXED 2027-01-01: this edit used to run as "step 8", textually AFTER step 5's
+# mkfs.erofs rebuild of the product EROFS tree -- which means it edited the loose extracted directory
+# AFTER product_a.img had already been built from the pre-edit tree, so the edit never actually reached
+# the final image despite the script logging success. Moved here (before step 5) so mkfs.erofs picks
+# up the edited build.prop. See analysis/DECISIONS.md 2027-01-01 "lpmake/avbtool wired in for real"
+# entry for the full writeup of this bug and why it had no visible effect until lpmake was real (no
+# super.img was ever actually produced before, so nothing downstream could have shown the discrepancy).
 BP="extract/product/etc/build.prop"
 if [ -f "$BP" ]; then
   python3 - "$BP" <<'PYEOF'
@@ -322,6 +306,235 @@ else
   exit 1
 fi
 
+log "== 5. rebuild the touched EROFS images (mkfs.erofs)"
+# TODO: flags below are the documented defaults (lz4 compression, SELinux labels from the pulled
+# file_contexts); they are NOT yet verified to reproduce the original "0padding, 4K block" layout
+# byte-for-byte. That only affects image-diff size, not correctness, but should be tightened after a
+# first real run (compare against bundle/meta/stage_log.txt-era image_facts for each partition).
+CTXDIR="$HERE/apks_out/meta/ctx"
+declare -A CTXFILE=( [product]="product_file_contexts" [system_ext]="system_ext_file_contexts" [mi_ext]="" [vendor]="vendor_file_contexts" )
+for p in $TOUCHED_PARTS; do
+  [ -d "extract/$p" ] || continue
+  ctx_args=()
+  cf="${CTXFILE[$p]:-}"
+  if [ -n "$cf" ] && [ -f "$CTXDIR/$cf" ]; then ctx_args=(--file-contexts "$CTXDIR/$cf"); fi
+  mkfs.erofs -zlz4 "${ctx_args[@]}" "parts/${p}_a.img.new" "extract/$p" > "$OUT/mkfs_${p}.txt" 2>&1 \
+    && log "rebuilt $p: $(stat -c %s "parts/${p}_a.img.new") bytes (was $(stat -c %s "parts/${p}_a.img"))" \
+    || { log "mkfs.erofs FAILED for $p"; exit 1; }
+  mv "parts/${p}_a.img.new" "parts/${p}_a.img"
+done
+
+log "== 6. parse the ORIGINAL lpdump (lpdump_original.txt, step 2) for metadata size/slots, the super device size, and the qti_dynamic_partitions_a/b group max sizes -- no hardcoding, per design doc step 6's own TODO"
+LPVARS=$(python3 - "$OUT/lpdump_original.txt" <<'PYEOF'
+import re, sys
+text = open(sys.argv[1], encoding="utf-8", errors="replace").read()
+
+def grab(pattern, label):
+    m = re.search(pattern, text, re.DOTALL)
+    if not m:
+        print(f"PARSE FAILED for {label} (pattern: {pattern})", file=sys.stderr)
+        sys.exit(1)
+    return m.group(1)
+
+meta_size  = grab(r"Metadata max size:\s+(\d+) bytes", "metadata max size")
+meta_slots = grab(r"Metadata slot count:\s+(\d+)", "metadata slot count")
+super_size = grab(r"Partition name: super\b.*?Size:\s+(\d+) bytes", "super device size")
+group_a_max = grab(r"Name: qti_dynamic_partitions_a\b.*?Maximum size:\s+(\d+) bytes", "qti_dynamic_partitions_a max size")
+group_b_max = grab(r"Name: qti_dynamic_partitions_b\b.*?Maximum size:\s+(\d+) bytes", "qti_dynamic_partitions_b max size")
+
+print(f"META_SIZE={meta_size}")
+print(f"META_SLOTS={meta_slots}")
+print(f"SUPER_SIZE={super_size}")
+print(f"GROUP_A_MAX={group_a_max}")
+print(f"GROUP_B_MAX={group_b_max}")
+PYEOF
+) || { log "lpdump_original.txt parse FAILED -- cannot determine real group/device sizes without guessing, stopping"; exit 1; }
+echo "$LPVARS" >> "$OUT/log.txt"
+eval "$LPVARS"
+log "parsed from lpdump_original.txt: META_SIZE=$META_SIZE META_SLOTS=$META_SLOTS SUPER_SIZE=$SUPER_SIZE GROUP_A_MAX=$GROUP_A_MAX GROUP_B_MAX=$GROUP_B_MAX"
+
+log "== 7. avbtool add_hashtree_footer: link vbmeta/vbmeta_system descriptors to the REAL rebuilt partition content"
+# Real, verified-locally-first avbtool invocation (flags confirmed 2027-01-01 by reading
+# tools/avb/avbtool.py's own argparse source on DESKTOP-EEP8ODE, then exercised end-to-end against a
+# throwaway 5MB test image before being trusted here -- see analysis/DECISIONS.md for the transcript):
+#   avbtool add_hashtree_footer --image <img> --partition_name <name> --partition_size 0
+#     --hash_algorithm sha256 --do_not_generate_fec --do_not_append_vbmeta_image
+#     --output_vbmeta_image <desc.vbmeta>
+# --partition_size 0 means (per avbtool's own docstring) "put it right at the end" -- i.e. avbtool grows
+# the image in place to exactly data+hashtree size, no partition-size guess needed from us.
+# --do_not_generate_fec is a deliberate, explicit simplification, not an oversight: avbtool shells out to
+# an external `fec` binary for forward-error-correction codes (confirmed by reading avbtool.py's own
+# subprocess.Popen(['fec', ...]) calls), and that binary is not fetched by ci/setup_tools.sh (not an apt
+# package on ubuntu-latest either). FEC is a corruption-recovery convenience for an ACTIVELY-VERIFIED
+# image; it is not required for the Root Digest itself to be real and correctly computed over the actual
+# partition content, and since this device's vbmeta/vbmeta_system are built with --flags 3
+# (verification entirely disabled, per section 3 of the design doc and the owner's already-approved
+# 2026-12-03 j/k decisions), nothing will ever read the FEC data anyway. Stated plainly: this means the
+# rebuilt partitions' hashtree descriptors are real (genuine root digest over genuine rebuilt content)
+# but lack the FEC the stock images had.
+#
+# Partition coverage, stated plainly (this is NOT full parity with stock's descriptor set):
+#   - product, system_ext, mi_ext, vendor: all 4 get a REAL hashtree footer appended in place to their
+#     freshly mkfs.erofs-rebuilt image (clean slate, no pre-existing tree to account for), and a REAL
+#     descriptor file pointing at that real root digest.
+#   - system (ext4) is DELIBERATELY NOT given a fresh hashtree footer this round. system_a.img, as
+#     pulled from the stock firmware, ALREADY carries a stock-computed hashtree+FEC appended after its
+#     ext4 data (confirmed from bundle/avb/vbmeta_system.txt's "system" descriptor: Image Size
+#     1377337344 + Tree Size 10854400 + FEC size 10977280 is within a few hundred KB of the partition's
+#     full 1399504896-byte allocation) -- and steps 4d/4e above edited ext4 DATA BLOCKS in place without
+#     touching or recomputing that trailing region, so it is now stale relative to the edited content.
+#     Correctly replacing it would require first establishing the exact byte offset where the ext4
+#     filesystem data ends and the old stock hashtree begins inside system_a.img (not established this
+#     session), then overwriting only that trailing region -- attempting this blind, by just appending a
+#     fresh footer after the image's current total size, would write hashtree+FEC data on top of / past
+#     the existing partition allocation incorrectly. This is an explicit, reported gap, not a silently
+#     skipped step: system_a.img is carried into lpmake/vbmeta_system with NO new descriptor for it, and
+#     vbmeta_system's own stock "system" hashtree descriptor is likewise NOT reproduced (we do not have
+#     a correct root digest for the post-edit content). Functionally this makes no difference under
+#     --flags 3 (verification is off regardless of which descriptors are or are not present), but it
+#     means system's linkage to vbmeta_system is NOT real this round, and that must not be misreported.
+AVB_DESC="$W/avb_desc"; mkdir -p "$AVB_DESC"
+HASHTREE_PARTS="product system_ext mi_ext vendor"
+for p in $HASHTREE_PARTS; do
+  img="parts/${p}_a.img"
+  [ -s "$img" ] || { log "MISSING $img before avbtool add_hashtree_footer, stopping"; exit 1; }
+  size_before=$(stat -c %s "$img")
+  python3 "$BIN/avbtool.py" add_hashtree_footer \
+    --image "$img" \
+    --partition_name "$p" \
+    --partition_size 0 \
+    --hash_algorithm sha256 \
+    --do_not_generate_fec \
+    --do_not_append_vbmeta_image \
+    --output_vbmeta_image "$AVB_DESC/${p}.vbmeta" \
+    > "$OUT/avb_hashtree_${p}.txt" 2>&1
+  rc=$?
+  size_after=$(stat -c %s "$img" 2>/dev/null || echo "?")
+  if [ "$rc" -ne 0 ]; then
+    log "avbtool add_hashtree_footer FAILED for $p (exit=$rc) -- see $OUT/avb_hashtree_${p}.txt, stopping before lpmake"
+    exit 1
+  fi
+  log "add_hashtree_footer OK for $p: $img grew $size_before -> $size_after bytes, descriptor $AVB_DESC/${p}.vbmeta"
+done
+
+log "== 8. lpmake: re-pack super.raw with the rebuilt (+hashtree-footer-grown) images, everything else unchanged"
+# Real sizes only -- every one of the 8 *_a image sizes below is read back with 'stat -c %s' from the
+# actual files on disk AFTER steps 5 and 7 ran (i.e. post mkfs.erofs rebuild AND post avbtool hashtree
+# growth for the 4 touched EROFS partitions), never assumed or copied from an earlier run's numbers.
+declare -A PART_SIZE
+total=0
+for p in $ALL_PARTS_A; do
+  img="parts/${p}_a.img"
+  [ -s "$img" ] || { log "MISSING $img before lpmake, stopping"; exit 1; }
+  sz=$(stat -c %s "$img")
+  PART_SIZE[$p]=$sz
+  total=$((total+sz))
+  log "  ${p}_a: $sz bytes"
+done
+log "sum of all 8 *_a images: $total bytes -- qti_dynamic_partitions_a budget (from lpdump_original.txt): $GROUP_A_MAX bytes"
+if [ "$total" -gt "$GROUP_A_MAX" ]; then
+  log "LPMAKE BUDGET EXCEEDED: rebuilt partitions total $total bytes > qti_dynamic_partitions_a budget $GROUP_A_MAX bytes."
+  log "STOPPING HERE, per instructions -- not forcing a super.raw that would not actually fit on the device."
+  exit 1
+fi
+log "budget OK: $total <= $GROUP_A_MAX (slack $((GROUP_A_MAX - total)) bytes)"
+
+LPMAKE_ARGS=(--metadata-size "$META_SIZE" --metadata-slots "$META_SLOTS" \
+  --device "super:$SUPER_SIZE" \
+  --group "qti_dynamic_partitions_a:$GROUP_A_MAX" \
+  --group "qti_dynamic_partitions_b:$GROUP_B_MAX" \
+  --virtual-ab)
+# --virtual-ab is required here, not optional: bundle/meta/lpdump.txt's own "Header flags:
+# virtual_ab_device" line (confirmed again in this run's own lpdump_original.txt) shows the stock
+# super.img's metadata header carries this flag -- omitting it from lpmake would produce a
+# structurally different (non virtual-A/B) metadata header even though the partition/group layout
+# looks the same, confirmed by reading the real lpmake.cc source (android.googlesource.com
+# platform/system/extras, partition_tools/lpmake.cc) rather than assumed from memory.
+for p in $ALL_PARTS_A; do
+  LPMAKE_ARGS+=(--partition "${p}_a:readonly:${PART_SIZE[$p]}:qti_dynamic_partitions_a" --image "${p}_a=parts/${p}_a.img")
+  LPMAKE_ARGS+=(--partition "${p}_b:readonly:0:qti_dynamic_partitions_b")
+done
+lpmake "${LPMAKE_ARGS[@]}" --output super_new.raw > "$OUT/lpmake.txt" 2>&1
+lpmake_rc=$?
+if [ "$lpmake_rc" -ne 0 ] || [ ! -s super_new.raw ]; then
+  log "lpmake FAILED (exit=$lpmake_rc) -- see $OUT/lpmake.txt, stopping"
+  exit 1
+fi
+log "lpmake OK: super_new.raw = $(stat -c %s super_new.raw) bytes"
+lpdumps super_new.raw > "$OUT/lpdump_rebuilt.txt" 2>&1
+log "wrote $OUT/lpdump_rebuilt.txt -- compare against lpdump_original.txt to sanity-check metadata version/group/partition layout before trusting this image"
+
+log "== 9. img2simg: raw -> sparse (fastboot-ready, matches bundle/pkg/flash_all.sh's expectation)"
+img2simg super_new.raw "$OUT/super.img" > "$OUT/img2simg.txt" 2>&1
+if [ $? -ne 0 ] || [ ! -s "$OUT/super.img" ]; then
+  log "img2simg FAILED -- see $OUT/img2simg.txt, stopping"
+  exit 1
+fi
+log "img2simg OK: $OUT/super.img = $(stat -c %s "$OUT/super.img") bytes (sparse)"
+
+log "== 10. avbtool make_vbmeta_image: vbmeta_system.img (product+system_ext) and vbmeta.img (mi_ext+vendor), flags=3 unsigned"
+# Exact recipe already verified manually on DESKTOP-EEP8ODE earlier 2027-01-01 (avbtool make_vbmeta_image
+# --flags 3 --padding_size 4096, no --algorithm/--key => default Algorithm NONE) -- unchanged here except
+# for the added --include_descriptors_from_image pointing at step 7's real per-partition descriptor
+# files, so this vbmeta/vbmeta_system pair is genuinely linked to the rebuilt partitions' content, not
+# the bare zero-descriptor image the manual verification alone produced. No --chain_partition descriptor
+# for recovery/vbmeta_system is added: the stock top-level vbmeta's chain descriptors only have meaning
+# if the chained partition is itself signed with a corresponding key, which vbmeta_system here is not
+# (Algorithm NONE, matching the verification-disabled design) -- adding an unusable chain descriptor
+# would imply a verification relationship that does not actually exist, which is exactly the kind of
+# false linkage this task asked not to fake. --flags 3 at the top already disables the entire chain
+# unconditionally (section 3 of the design doc), so omitting the chain descriptor changes nothing
+# functionally.
+python3 "$BIN/avbtool.py" make_vbmeta_image \
+  --flags 3 --padding_size 4096 \
+  --include_descriptors_from_image "$AVB_DESC/product.vbmeta" \
+  --include_descriptors_from_image "$AVB_DESC/system_ext.vbmeta" \
+  --output "$OUT/vbmeta_system.img" > "$OUT/avb_make_vbmeta_system.txt" 2>&1
+if [ $? -ne 0 ] || [ ! -s "$OUT/vbmeta_system.img" ]; then
+  log "avbtool make_vbmeta_image FAILED for vbmeta_system.img -- see $OUT/avb_make_vbmeta_system.txt, stopping"
+  exit 1
+fi
+python3 "$BIN/avbtool.py" make_vbmeta_image \
+  --flags 3 --padding_size 4096 \
+  --include_descriptors_from_image "$AVB_DESC/mi_ext.vbmeta" \
+  --include_descriptors_from_image "$AVB_DESC/vendor.vbmeta" \
+  --output "$OUT/vbmeta.img" > "$OUT/avb_make_vbmeta.txt" 2>&1
+if [ $? -ne 0 ] || [ ! -s "$OUT/vbmeta.img" ]; then
+  log "avbtool make_vbmeta_image FAILED for vbmeta.img -- see $OUT/avb_make_vbmeta.txt, stopping"
+  exit 1
+fi
+log "vbmeta_system.img = $(stat -c %s "$OUT/vbmeta_system.img") bytes (hashtree: product, system_ext)"
+log "vbmeta.img         = $(stat -c %s "$OUT/vbmeta.img") bytes (hashtree: mi_ext, vendor)"
+python3 "$BIN/avbtool.py" info_image --image "$OUT/vbmeta.img"        > "$OUT/avb_info_vbmeta.txt" 2>&1
+python3 "$BIN/avbtool.py" info_image --image "$OUT/vbmeta_system.img" > "$OUT/avb_info_vbmeta_system.txt" 2>&1
+
+cat > "$OUT/FLASHING_README.txt" <<README
+This repack_out.tar.gz was produced by ci/repack_job.sh (mode=repack). Read this before flashing.
+
+AVB / verification:
+  vbmeta.img and vbmeta_system.img are built with --flags 3 (hashtree-disabled | verification-disabled)
+  and Algorithm NONE (unsigned). This is the owner-approved, already-verified recipe for this project
+  (analysis/DECISIONS.md 2026-12-03 j/k, re-confirmed 2027-01-01): it is safe ONLY because this device's
+  bootloader is already unlocked. Do not flash this vbmeta pair on a locked bootloader.
+
+  Partition linkage, stated precisely:
+    - product, system_ext, mi_ext, vendor: each has a REAL avbtool add_hashtree_footer hashtree
+      descriptor computed over this run's actual rebuilt partition image (no FEC -- see
+      analysis/DECISIONS.md for why FEC was omitted; harmless since verification is fully disabled).
+    - system (ext4): NOT given a new descriptor this round. Its own stock hashtree+FEC (appended after
+      its ext4 data by Xiaomi's build) is now stale relative to this run's htmlviewer/AdServices edits,
+      and this session did not establish where in the image that stock tree begins, so it was left
+      alone rather than risk overwriting live ext4 data with a mis-placed footer. No functional effect
+      under --flags 3, but system's link to vbmeta_system is NOT real in this build.
+    - boot/dtbo/vendor_boot/recovery: untouched by this job, not repacked, their stock hash descriptors
+      are not reproduced here (they are not part of super.img and this job never touches those files).
+
+  odm/system_dlkm/vendor_dlkm inside super.img are carried through byte-identical from the stock pull.
+
+This is a DAILY/debug repack build, not a Xiaomi-signed release. Flash entirely at your own risk.
+README
+log "wrote $OUT/FLASHING_README.txt"
+
 cd "$HERE"
 tar -czf repack_out.tar.gz repack_out
-log "DONE (partial -- see TODOs above before this can produce a flashable image)"
+log "DONE"

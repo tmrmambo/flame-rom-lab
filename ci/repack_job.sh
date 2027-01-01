@@ -228,8 +228,13 @@ bash "$HERE/ci/system_delete_apply.sh" "parts/system_a.img" "$SYS_OUT/precheck_r
   || { log "system delete Phase 2 (debugfs rm) FAILED -- see $SYS_OUT/rm_log.txt, stopping"; exit 1; }
 python3 "$HERE/ci/system_delete_restore_shared.py" "parts/system_a.img" "$SYS_OUT/precheck_report.json" \
   || { log "system delete Phase 3 (shared-block restore) FAILED, stopping"; exit 1; }
-e2fsck -fn "$W/system_a_before_delete.img" > "$SYS_OUT/e2fsck_before.txt" 2>&1
-e2fsck -fn "parts/system_a.img"            > "$SYS_OUT/e2fsck_after.txt"  2>&1
+e2fsck -fn "$W/system_a_before_delete.img" > "$SYS_OUT/e2fsck_before.txt" 2>&1; e2fsck_before_rc=$?
+e2fsck -fn "parts/system_a.img"            > "$SYS_OUT/e2fsck_after.txt"  2>&1; e2fsck_after_rc=$?
+log "e2fsck -fn exit codes: before=$e2fsck_before_rc after=$e2fsck_after_rc (0=clean; e2fsck's own convention, -n means report-only so 1 here means it found something it WOULD fix, i.e. not actually clean)"
+if [ "$e2fsck_after_rc" -gt "$e2fsck_before_rc" ]; then
+  log "system delete Phase 4 FAILED -- e2fsck -fn exit code got WORSE after the edit ($e2fsck_before_rc -> $e2fsck_after_rc), stopping before lpmake"
+  exit 1
+fi
 python3 "$HERE/ci/check_e2fsck_diff.py" "$SYS_OUT/e2fsck_before.txt" "$SYS_OUT/e2fsck_after.txt" \
   || { log "system delete Phase 4 (e2fsck -fn strict gate) FAILED -- unexplained filesystem diff, stopping before lpmake"; exit 1; }
 log "system (ext4) AdServices deletion: all 4 phases OK, parts/system_a.img updated in place"

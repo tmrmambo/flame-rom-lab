@@ -26,6 +26,14 @@ after_lines = [l.rstrip("\n") for l in open(after_path, encoding="utf-8", errors
 ALLOWED_PATTERNS = [
     re.compile(r"Free blocks count wrong", re.I),
     re.compile(r"Free inodes count wrong", re.I),
+    # e2fsck's own standard completion summary line, printed at the end of EVERY run (clean or
+    # not) -- e.g. "/: 4376/4576 files (4.8% non-contiguous), 332267/336264 blocks". Its numbers
+    # necessarily change after any deletion (fewer used inodes/blocks) -- this is not a "finding",
+    # it is e2fsck reporting current usage, the ext4 equivalent of `df`. Real first-run evidence
+    # (2027-01-01, repack run 53117266695) showed this exact line tripping the naive allowlist
+    # below (which only recognized the superblock-mismatch "count wrong" wording) and failing the
+    # gate on an otherwise fully clean run -- fixed here rather than loosening the gate generally.
+    re.compile(r"^\S+:\s+\d+/\d+\s+files\s*\([^)]*\),\s*\d+/\d+\s+blocks\s*$"),
 ]
 
 new_lines = [l for l in after_lines if l not in before_lines and l.strip()]

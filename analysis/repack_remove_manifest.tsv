@@ -12,6 +12,10 @@
 # Its init.rc service stanza (vendor/etc/init/init.mi_thermald.rc) is edited separately in repack_job.sh
 # (text edit, not a file deletion) -- it is NOT listed here.
 #
+# Rows 28-29 (product com.google.mainline.adservices / com.google.mainline.telemetry) added
+# 2027-01-01: owner-requested follow-up scope addition, see analysis/DECISIONS.md same date.
+# Both fall inside `product`, already in scope, no repack_job.sh change needed.
+#
 # Format: partition<TAB>path-inside-partition  (no source_url column -- nothing is fetched, the target
 # is simply removed from the extracted tree)
 #
@@ -43,3 +47,5 @@ mi_ext	/product/app/GameCenterGlobal/GameCenterGlobal.apk
 mi_ext	/product/app/PaymentService_Global/PaymentService_Global.apk
 mi_ext	/product/data-app/SmartHome/SmartHome.apk
 vendor	/bin/mi_thermald
+product	/app/com.google.mainline.adservices/com.google.mainline.adservices.apk
+product	/app/com.google.mainline.telemetry/com.google.mainline.telemetry.apk

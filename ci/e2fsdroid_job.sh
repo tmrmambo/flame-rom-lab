@@ -189,9 +189,17 @@ while IFS=$'\t' read -r part path; do
 done < "$REMOVE_MANIFEST"
 log "removed=$removed missing=$missing (expect removed=23 missing=0)"
 
-log "== 6. mke2fs: empty ext4 shell with the REAL original image's own superblock parameters"
+log "== 6. mke2fs: empty ext4-featured shell with the REAL original image's own superblock parameters"
+# -t ext2 (not ext4): mke2fs.conf's [fs_types] ext4 default profile injects its OWN feature string
+# (has_journal,extent,huge_file,flex_bg,metadata_csum,metadata_csum_seed,64bit,dir_nlink,extra_isize,
+# orphan_file) and validates THAT before our -O is even applied -- and this vendored e2fsprogs
+# snapshot rejects that combination outright ("Invalid filesystem option set", confirmed by reading
+# misc/mke2fs.c's edit_feature()/PRS(): the error prints the profile string, not our -O argument).
+# -t ext2's mke2fs.conf profile is minimal and mke2fs explicitly skips the "is this fs_type defined"
+# check for ext2, so this sidesteps the broken default entirely; every real feature we want is set
+# explicitly via our own -O string below regardless of base type.
 rm -f "$W/new_system_a.img"
-"$BIN/mke2fs_built" -F -q -t ext4 -b "$BLOCK_SIZE" -I "$INODE_SIZE" -L "/" -m 0 \
+"$BIN/mke2fs_built" -F -q -t ext2 -b "$BLOCK_SIZE" -I "$INODE_SIZE" -L "/" -m 0 \
   -O "$OFEAT" \
   -U "$FS_UUID" \
   -E "hash_seed=$HASH_SEED" \

@@ -124,7 +124,7 @@ OFEAT="$(echo "$FEATURES" | tr ' ' ',')"
 # 64bit and orphan_file are ALSO on by default and must be explicitly negated if the real image
 # (per its own, just-parsed $FEATURES above) does not have them, or mke2fs rejects the combination
 # outright ("Invalid filesystem option set") rather than silently keeping them.
-for off in resize_inode flex_bg metadata_csum metadata_csum_seed 64bit has_journal orphan_file quota project verity casefold stable_inodes; do
+for off in resize_inode flex_bg metadata_csum metadata_csum_seed 64bit has_journal quota project verity casefold stable_inodes; do
   case ",$FEATURES," in *",$off,"*) ;; *) OFEAT="$OFEAT,^$off" ;; esac
 done
 log "mke2fs -O string: $OFEAT"

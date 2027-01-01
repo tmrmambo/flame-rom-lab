@@ -269,9 +269,53 @@ log "== 7+. vbmeta (flags=3, unsigned) -- also a template pending a real rebuilt
 log "python3 \$BIN/avbtool.py make_vbmeta_image --flags 3 --padding_size 4096 --output vbmeta_new.img"
 log "python3 \$BIN/avbtool.py make_vbmeta_image --flags 3 --padding_size 4096 --output vbmeta_system_new.img"
 
-log "== 8. TODO placeholder: product/etc/build.prop line + vendor/etc/thermal-*.conf edits"
-log "PERF_BASELINE_DRAFT.md is still investigation/draft (no changes executed per its own status line);"
-log "this step intentionally does nothing. Wire in the real edit list once that doc reaches a decision."
+log "== 8. product/etc/build.prop: persist.sys.computility.cpulevel/gpulevel 1 -> 5 (OWNER-APPROVED 2026-12-24)"
+# Scope decided precisely from analysis/PERF_BASELINE_DRAFT.md (read in full for this task, 2027-01-01):
+# that document's own section 5 table marks EXACTLY ONE row "OWNER 2026-12-24 已拍板执行" (row 6,
+# persist.sys.computility.cpulevel/gpulevel 1->5) -- confirmed NON-throttling (2.6节: consumed by
+# ComputilityLevelUtils.java/SchedBoostService.java as an animation/UI-effect/boost-duration tier, not
+# a CPU/GPU frequency cap; no code path found that limits max frequency) and explicitly flagged in that
+# same row as waiting only on "the repack pipeline existing" to land -- which is what this step does.
+# Every OTHER candidate this document's own TODO-placeholder comment used to name is deliberately NOT
+# touched here, because PERF_BASELINE_DRAFT.md's own intro to that table states plainly "以上全部方案
+#均为候选...本次任务未执行" (all candidates, not executed) for every row except row 6:
+#   - vendor/etc/thermal-*.conf (35C ramp curve, row 1): still an unreviewed candidate per the document's
+#     own text, AND separately mooted by a LATER, already-actioned owner decision (sections 7.A.6-7.A.8
+#     of the same document): the owner decided to delete the mi_thermald daemon ENTIRELY, not edit its
+#     scene configs -- already implemented in this script's own step 4b/4c (vendor/bin/mi_thermald row in
+#     analysis/repack_remove_manifest.tsv, + the init.mi_thermald.rc stanza comment-out), since
+#     2026-12-25, well before this session. Editing thermal-*.conf now would be pointless (the daemon
+#     that reads them no longer exists) as well as unapproved -- skipped on both grounds.
+#   - PowerKeeper 70% soc-limit smali patch (row 2), framepredict_dynconfig.xml trig table (row 3),
+#     thermallevel_to_fps.xml refresh-rate map (row 4): all still explicitly candidates awaiting owner
+#     review in the document's own words, not wired in here.
+# If the owner later approves any of the above, they need their OWN follow-up entry in this script and
+# in analysis/DECISIONS.md -- not silently bundled into this step.
+BP="extract/product/etc/build.prop"
+if [ -f "$BP" ]; then
+  python3 - "$BP" <<'PYEOF'
+import re, sys
+path = sys.argv[1]
+text = open(path, encoding="utf-8").read()
+pairs = [
+    (r"^persist\.sys\.computility\.cpulevel=1$", "persist.sys.computility.cpulevel=5"),
+    (r"^persist\.sys\.computility\.gpulevel=1$", "persist.sys.computility.gpulevel=5"),
+]
+for pattern, replacement in pairs:
+    regex = re.compile(pattern, re.MULTILINE)
+    text, n = regex.subn(replacement, text)
+    if n != 1:
+        print(f"EXPECTED exactly 1 match for {pattern!r}, found {n} -- aborting edit", file=sys.stderr)
+        sys.exit(1)
+open(path, "w", encoding="utf-8").write(text)
+print("edited", path, ": computility cpulevel/gpulevel 1 -> 5")
+PYEOF
+  [ $? -eq 0 ] || { log "build.prop computility edit FAILED"; exit 1; }
+  log "edited $BP: persist.sys.computility.cpulevel/gpulevel 1 -> 5"
+else
+  log "$BP not present in extracted product tree -- expected file missing, stopping"
+  exit 1
+fi
 
 cd "$HERE"
 tar -czf repack_out.tar.gz repack_out

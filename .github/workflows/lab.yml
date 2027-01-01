@@ -347,6 +347,30 @@ jobs:
           compression-level: 0
           retention-days: 3
 
+  mounttest:
+    # ADDED 2027-01-01: one-shot validation of the owner's proposed alternative to
+    # analysis/reports/firmware_repack/system_partition_delete_design.md (debugfs surgery) --
+    # plain `mount -o loop,rw` + cp/rm + umount + e2fsck -fn on a disposable copy of the real
+    # system_a.img (ext4 + shared_blocks). See ci/mount_rw_test.sh and analysis/DECISIONS.md.
+    if: ${{ inputs.mode == 'mounttest' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash ci/free_space.sh
+      - run: bash ci/setup_tools.sh
+      - name: mount -o loop,rw round-trip test on a copy of system_a.img
+        env:
+          URL: ${{ inputs.firmware_url }}
+        run: bash ci/mount_rw_test.sh "$URL"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mounttest
+          path: mounttest_out.tar.gz
+          compression-level: 0
+          retention-days: 3
+
   imgtest:
     if: ${{ inputs.mode == 'imgtest' }}
     runs-on: ubuntu-latest

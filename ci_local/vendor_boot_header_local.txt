@@ -1,0 +1,12 @@
+Traceback (most recent call last):
+  File "C:\Users\mujica\flame-lab\ci_local\unpack_bootimg.py", line 563, in <module>
+    main()
+    ~~~~^^
+  File "C:\Users\mujica\flame-lab\ci_local\unpack_bootimg.py", line 558, in main
+    info = unpack_bootimg(args.boot_img, args.out)
+  File "C:\Users\mujica\flame-lab\ci_local\unpack_bootimg.py", line 486, in unpack_bootimg
+    info = unpack_vendor_boot_image(image_file, output_dir)
+  File "C:\Users\mujica\flame-lab\ci_local\unpack_bootimg.py", line 473, in unpack_vendor_boot_image
+    os.symlink(src_pathname, dst_pathname)
+    ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+OSError: [WinError 1314] A required privilege is not held by the client: '..\\vendor_ramdisk00' -> 'ci_local\\bi_vendor_boot\\vendor-ramdisk-by-name\\ramdisk_'

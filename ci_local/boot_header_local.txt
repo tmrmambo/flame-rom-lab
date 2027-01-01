@@ -1,0 +1,1 @@
+--header_version 4 --kernel 'ci_local\bi_boot\kernel' --ramdisk 'ci_local\bi_boot\ramdisk' --cmdline ''

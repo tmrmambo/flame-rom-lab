@@ -48,6 +48,13 @@ sed -i 's#-I/2/include#-I../../../include#' "$W/e2fsdroid_src/make.sh"
 #     against whatever libstdc++ the author used when this was last touched, fails on this runner's
 #     newer libstdc++-15 which stopped transitively pulling <mutex> in from other standard headers.
 sed -i '1i #include <mutex>' "$W/e2fsdroid_src/liblog/logger_write.cpp"
+# (d) include/cutils/threads.h redeclares "extern pid_t gettid();" without glibc's __THROW
+#     (noexcept) specifier. glibc >= 2.30's own <unistd.h> already declares gettid() with __THROW,
+#     so in C++ this vendored re-declaration now conflicts (different exception specification) --
+#     it compiled fine only against older glibc that had no gettid() declaration at all. glibc
+#     already provides the real symbol, so just drop the vendored re-declaration.
+sed -i 's/extern pid_t gettid();/\/\/ removed: glibc >= 2.30 unistd.h already declares gettid() with __THROW, conflicting otherwise/' \
+  "$W/e2fsdroid_src/include/cutils/threads.h"
 # (c) the script's own zlib build step is gated behind `if HOSTTYPE=arm||aarch64` -- on x86_64 it
 #     is skipped entirely, yet BOTH final link commands (mke2fs and e2fsdroid) unconditionally
 #     reference "../../zlib/libz.a" / "../../../zlib/libz.a". This is a real bug in the script for

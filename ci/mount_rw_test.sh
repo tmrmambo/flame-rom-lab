@@ -60,9 +60,32 @@ mount_rc=${PIPESTATUS[0]}
 log "mount exit=$mount_rc"
 if ! mountpoint -q "$W/mnt_rw"; then
   log "MOUNT FAILED OUTRIGHT -- rw loop mount of shared_blocks ext4 is not usable on this runner"
+  log "capturing dmesg + kernel/ext4 module info + a manual losetup retry to pin the exact cause"
+  dmesg | tail -n 80 > "$OUT/dmesg_after_mount_fail.txt" 2>&1 || echo "dmesg not available/permitted" >> "$OUT/dmesg_after_mount_fail.txt"
+  uname -a > "$OUT/kernel_version.txt" 2>&1
+  cat /proc/filesystems | grep -i ext4 >> "$OUT/kernel_version.txt" 2>&1 || true
+  modinfo ext4 2>&1 | head -n 5 >> "$OUT/kernel_version.txt" || true
+  log "--- manual losetup + mount retry (rules out the combined 'loop' option itself) ---"
+  LOOPDEV=$(sudo losetup --find --show "$W/system_rwtest.img")
+  log "losetup attached $LOOPDEV"
+  sudo mount -t ext4 -o rw "$LOOPDEV" "$W/mnt_rw" 2>&1 | tee "$OUT/manual_mount_stdout.txt"
+  manual_rc=${PIPESTATUS[0]}
+  log "manual mount (no 'loop' option, explicit losetup) exit=$manual_rc"
+  if mountpoint -q "$W/mnt_rw"; then
+    log "manual losetup+mount SUCCEEDED where 'mount -o loop,rw' failed -- the 'loop' convenience option itself was the problem, not the filesystem/feature"
+    sudo umount "$W/mnt_rw"
+  else
+    dmesg | tail -n 40 >> "$OUT/dmesg_after_mount_fail.txt" 2>&1 || true
+  fi
+  sudo losetup -d "$LOOPDEV" 2>/dev/null || true
   e2fsck -fn "$W/system_rwtest.img" > "$OUT/e2fsck_after_mountfail.txt" 2>&1 || true
+  log "dmesg tail:"; cat "$OUT/dmesg_after_mount_fail.txt" | tee -a "$OUT/log.txt"
   tar -czf "$HERE/mounttest_out.tar.gz" -C "$HERE" mounttest_out
-  echo "RESULT=MOUNT_FAILED" >> "$OUT/RESULT.txt"
+  if [ "${manual_rc:-1}" -eq 0 ] && mountpoint -q "$W/mnt_rw" 2>/dev/null; then
+    echo "RESULT=MOUNT_FAILED_BUT_MANUAL_LOSETUP_WORKED" >> "$OUT/RESULT.txt"
+  else
+    echo "RESULT=MOUNT_FAILED" >> "$OUT/RESULT.txt"
+  fi
   exit 0
 fi
 # Did the kernel silently downgrade to read-only instead of failing outright? Check the real

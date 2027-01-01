@@ -18,12 +18,26 @@ W="$HOME/work"; mkdir -p "$W"; cd "$W"
 OUT="$HERE/repack_out"; mkdir -p "$OUT"
 log() { echo "[$(date +%H:%M:%S)] $*" | tee -a "$OUT/log.txt"; }
 
-TOUCHED_PARTS="product system_ext mi_ext vendor"   # EROFS-only milestone; system/odm/etc. still untouched.
+TOUCHED_PARTS="product system_ext mi_ext vendor system"   # EROFS milestone (product/system_ext/mi_ext) + vendor (one removal) + system (ext4, added 2027-01-01, see below).
 # vendor added 2026-12-25 for exactly one removal: the mi_thermald native daemon binary + its init.rc
 # service stanza (analysis/reports/perf_cleanup/mi_thermald_full_function_inventory.md,
 # PERF_BASELINE_DRAFT.md section 7.A.6). Confirmed EROFS from real extracted evidence, not assumed from
 # the design doc summary (analysis/DECISIONS.md: "product / system_ext / mi_ext / vendor / odm are EROFS
 # (lz4 0padding, 4K blocks)", sourced from the apks job's `file -b` image_facts dump).
+#
+# system added 2027-01-01 for: (a) the com.android.htmlviewer dex patch write-back (step 4d below) and
+# (b) the DELETE-GUARDED com.google.android.adservices APEX removal (step 4e below, 23 files,
+# analysis/repack_remove_manifest.tsv rows 30-52). system_a.img is ext4 + shared_blocks, NOT EROFS --
+# it is deliberately EXCLUDED from the generic "extract with fsck.erofs / rebuild with mkfs.erofs"
+# loops below (steps 3 and 5 both skip it explicitly) and handled by its own two dedicated steps that
+# edit the raw image directly (debugfs / ci/imgtest.py), per analysis/reports/firmware_repack/
+# system_partition_delete_design.md. A real `mount -o loop,rw` alternative was tried and tested first
+# (2027-01-01, ci/mount_rw_test.sh, CI runs 53114736906 and 53115730391) and FAILED outright on both
+# attempts (`mount -o loop,rw` AND a manual losetup+mount retry, both exit 32 "wrong fs type, bad
+# option, bad superblock") -- consistent with upstream reports that EXT4_FEATURE_RO_COMPAT_SHARED_BLOCKS
+# has never had kernel write support (it is a build-time-only, permanently-read-only-by-design ext4
+# feature), not a permissions or CI-environment quirk. See analysis/DECISIONS.md 2027-01-01 entry for
+# the full evidence. debugfs stays the method.
 
 log "== 1. download + extract super.img"
 aria2c -x16 -s16 -k8M --file-allocation=none --summary-interval=0 --console-log-level=warn -o fw.tgz "$URL" \
@@ -43,6 +57,10 @@ log "lpunpack exit=$?"
 log "== 3. extract the touched EROFS partitions to trees (no mount needed)"
 mkdir -p extract
 for p in $TOUCHED_PARTS; do
+  if [ "$p" = "system" ]; then
+    log "skipping extract for system: it is ext4+shared_blocks, not EROFS -- handled directly on parts/system_a.img by steps 4d/4e"
+    continue
+  fi
   img="parts/${p}_a.img"
   if [ ! -s "$img" ]; then log "MISSING $img"; continue; fi
   if ! file -b "$img" | grep -q EROFS; then log "UNEXPECTED: $p is not EROFS ($(file -b "$img")) -- design assumption broken, stopping"; exit 1; fi
@@ -103,6 +121,10 @@ REMOVE_MANIFEST="$HERE/analysis/repack_remove_manifest.tsv"
 removed=0
 while IFS=$'\t' read -r part path; do
   case "$part" in ''|'#'*|partition) continue ;; esac
+  if [ "$part" = "system" ]; then
+    log "deferring system-partition remove row ($part$path) to step 4e (ext4 debugfs delete, not an extracted-tree rm -f)"
+    continue
+  fi
   target="extract/$part$path"
   if [ ! -f "$target" ]; then
     log "REMOVE TARGET MISSING in tree: $part$path -- DELETE list vs. real tree have diverged, needs human review"
@@ -159,6 +181,58 @@ else
   log "$RC not present in extracted vendor tree -- expected file missing, stopping"
   exit 1
 fi
+
+log "== 4d. system (ext4): com.android.htmlviewer dex-patch write-back (ci/imgtest.py, proven 2026-12-03 k / run 47114682541)"
+# Not the generic repack_manifest.tsv tree-copy loop (step 4 above): system_a.img is a raw ext4 image,
+# never extracted to a tree (step 3 skips it). This reuses the exact block-overwrite method already
+# proven for this same file: overwrite the inode's data blocks at their physical positions, shrink
+# i_size with a raw 4-byte inode write, relocate any self-dedup (same-inode) duplicate block into a
+# spare tail block -- all read-only-checked first, abort if anything does not match the preconditions
+# ci/imgtest.py already enforces (no block of the file shared with ANOTHER inode, extent tree depth 0,
+# new file must not be larger than the original). Real asset source: GitHub Release "pilot-htmlviewer-1"
+# (analysis/DECISIONS.md 2026-12-03 i/k; analysis/BUILD_MANIFEST.md line 27's pointer), same URL this
+# project's own mode=imgtest CI job already fetches (.github/workflows/lab.yml).
+HTMLVIEWER_URL="https://github.com/tmrmambo/flame-rom-lab/releases/download/pilot-htmlviewer-1/HTMLViewer_patched.apk"
+HTMLVIEWER_PATH_IN_IMG="/system/priv-app/HTMLViewer/HTMLViewer.apk"
+HV_OUT="$OUT/htmlviewer_imgtest"; mkdir -p "$HV_OUT"
+curl -fsSL --retry 3 -o "$W/htmlviewer_patched.apk" "$HTMLVIEWER_URL" || { log "HTMLViewer patched-APK download FAILED"; exit 1; }
+sha256sum "$W/htmlviewer_patched.apk" | tee "$HV_OUT/patched.sha256"
+cp "parts/system_a.img" "$W/system_a_pre_htmlviewer.img"   # read-only reference for imgtest.py's "orig" argument
+python3 "$HERE/ci/imgtest.py" "$W/system_a_pre_htmlviewer.img" "parts/system_a.img" "$W/htmlviewer_patched.apk" \
+  "$HTMLVIEWER_PATH_IN_IMG" "$HV_OUT" --apply 2>&1 | tee "$HV_OUT/log.txt"
+HV_VERDICT=$(python3 -c "import json;print(json.load(open('$HV_OUT/report.json'))['verdict'])" 2>/dev/null || echo "NO_REPORT")
+log "htmlviewer write-back verdict=$HV_VERDICT"
+case "$HV_VERDICT" in
+  applied_ok) log "htmlviewer write-back OK, parts/system_a.img updated in place" ;;
+  *) log "htmlviewer write-back FAILED or inconclusive (verdict=$HV_VERDICT) -- see $HV_OUT/report.json and log.txt, stopping"; exit 1 ;;
+esac
+
+log "== 4e. system (ext4): com.google.android.adservices DELETE-GUARDED removal (debugfs, 4-phase design)"
+# analysis/reports/firmware_repack/system_partition_delete_design.md, full rationale + risk assessment.
+# 4 phases, each a hard gate -- a failure at any phase stops before lpmake/vbmeta ever run:
+#   1 (system_delete_check.py): read-only precheck -- stat/extent-map every of the 23 targets, resolve
+#     the real path-prefix convention against the live image (not assumed), sweep EVERY inode in the
+#     filesystem for any physical block also mapped by a SURVIVING inode (shared_blocks has no on-disk
+#     reference count, so there is no shortcut).
+#   2 (system_delete_apply.sh): the real `debugfs -w rm` deletion, generated from phase 1's own
+#     already-resolved target list.
+#   3 (system_delete_restore_shared.py): re-mark allocated any block phase 1 found still needed by a
+#     surviving inode (expected to be a no-op for these 23 files, but checked, not assumed).
+#   4 (check_e2fsck_diff.py): e2fsck -fn before vs. after, strict allowlist (only the two benign
+#     free-blocks/free-inodes summary-counter lines may differ) -- CI-blocking, not advisory.
+SYS_OUT="$OUT/system_delete"; mkdir -p "$SYS_OUT"
+cp "parts/system_a.img" "$W/system_a_before_delete.img"   # Phase 0 / Phase 4 "before" reference
+python3 "$HERE/ci/system_delete_check.py" "parts/system_a.img" "$REMOVE_MANIFEST" "$SYS_OUT" \
+  || { log "system delete Phase 1 (precheck) BLOCKED -- see $SYS_OUT/precheck_report.json, stopping"; exit 1; }
+bash "$HERE/ci/system_delete_apply.sh" "parts/system_a.img" "$SYS_OUT/precheck_report.json" "$SYS_OUT" \
+  || { log "system delete Phase 2 (debugfs rm) FAILED -- see $SYS_OUT/rm_log.txt, stopping"; exit 1; }
+python3 "$HERE/ci/system_delete_restore_shared.py" "parts/system_a.img" "$SYS_OUT/precheck_report.json" \
+  || { log "system delete Phase 3 (shared-block restore) FAILED, stopping"; exit 1; }
+e2fsck -fn "$W/system_a_before_delete.img" > "$SYS_OUT/e2fsck_before.txt" 2>&1
+e2fsck -fn "parts/system_a.img"            > "$SYS_OUT/e2fsck_after.txt"  2>&1
+python3 "$HERE/ci/check_e2fsck_diff.py" "$SYS_OUT/e2fsck_before.txt" "$SYS_OUT/e2fsck_after.txt" \
+  || { log "system delete Phase 4 (e2fsck -fn strict gate) FAILED -- unexplained filesystem diff, stopping before lpmake"; exit 1; }
+log "system (ext4) AdServices deletion: all 4 phases OK, parts/system_a.img updated in place"
 
 log "== 5. rebuild the touched EROFS images (mkfs.erofs)"
 # TODO: flags below are the documented defaults (lz4 compression, SELinux labels from the pulled

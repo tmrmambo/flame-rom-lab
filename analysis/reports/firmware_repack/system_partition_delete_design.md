@@ -4,6 +4,30 @@ Status: **design only**. Nothing in this document has been run against a real im
 session. `ci/repack_job.sh` was deliberately NOT edited (per the owner's instruction) -- this
 is the draft that a future, explicitly-flagged `TOUCHED_PARTS+=" system"` step would implement.
 
+> **ADDENDUM 2027-01-01:** the owner proposed a simpler alternative to everything below --
+> `mount -o loop,rw` the image, do plain `cp`/`rm` file operations, `umount`, let the kernel
+> handle inode/block bookkeeping and `shared_blocks` copy-on-write itself. This was tested for
+> real in CI (`ci/mount_rw_test.sh`, runs `53114736906` and `53115730391`) against a disposable
+> copy of the real `system_a.img`, twice (once via `mount -o loop,rw`, once via a manual
+> `losetup` + `mount -t ext4 -o rw` retry to rule out the `loop` convenience option itself) --
+> **both attempts failed outright**, `mount: ... wrong fs type, bad option, bad superblock`,
+> exit 32. This matches long-standing, independently-reported upstream behavior: mainline Linux
+> has never implemented write support for `EXT4_FEATURE_RO_COMPAT_SHARED_BLOCKS` -- it is a
+> build-time-only, permanently-read-only-by-design ext4 feature (see e.g. the `linux-ext4`
+> mailing list thread "About read-only feature EXT4_FEATURE_RO_COMPAT_SHARED_BLOCKS" and the
+> widely-reported Android GSI "must strip `shared_blocks` to get a writable image" workaround).
+> This is a genuine kernel limitation, not a CI permissions/environment quirk (`dmesg` itself was
+> also blocked by the runner's own restrictions, so the exact kernel-side error text could not be
+> captured, but the identical failure mode on two independent mount paths is already conclusive).
+> **Verdict: the mount-rw alternative does not work, on this runner or (per the above evidence)
+> on any mainline-kernel runner. This document's `debugfs` design is confirmed as the real,
+> necessary method, not a fallback kept "just in case" -- it has since been implemented in
+> `ci/repack_job.sh` steps 4d/4e (`ci/system_delete_check.py` / `system_delete_apply.sh` /
+> `system_delete_restore_shared.py` / `check_e2fsck_diff.py`, 2027-01-01). This document is kept
+> as the original research record; its "NOT executed" status line above describes this
+> document's own session, not the later implementation.** Full evidence: `analysis/DECISIONS.md`
+> 2027-01-01 entry "system partition edit mechanism: mount-rw tested and rejected".
+
 Scope: make real the 23-file `system`-partition deletion that
 `analysis/repack_remove_manifest.tsv` rows 30-52 already list for the DELETE-GUARDED
 `com.google.android.adservices` APEX (see `analysis/DECISIONS.md`, FOLLOW-UP 2027-01-01 "real

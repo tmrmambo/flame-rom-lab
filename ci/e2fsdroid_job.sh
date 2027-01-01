@@ -21,6 +21,12 @@ log() { echo "[$(date +%H:%M:%S)] $*" | tee -a "$OUT/log.txt"; }
 log "== 0. build e2fsdroid + mke2fs (LonelyFool/e2fsdroid_and_mke2fs: vendored libbase/libcutils/liblog/libselinux/libcrypto, clang, host x86_64)"
 sudo apt-get update -qq
 sudo apt-get install -y -qq clang zlib1g-dev android-sdk-libsparse-utils 2>&1 | tail -n 5
+for pkg in libsepol-dev libsepol2-dev libsepol1-dev; do
+  if sudo apt-get install -y -qq "$pkg" 2>>"$OUT/apt_sepol.txt"; then
+    log "installed $pkg (provides sepol.h for libselinux's host build)"
+    break
+  fi
+done
 git clone --depth 1 https://github.com/LonelyFool/e2fsdroid_and_mke2fs.git "$W/e2fsdroid_src" > "$OUT/clone.txt" 2>&1
 CLONE_RC=$?
 log "clone exit=$CLONE_RC"
@@ -29,6 +35,31 @@ if [ "$CLONE_RC" -ne 0 ]; then
   cat "$OUT/clone.txt" | tee -a "$OUT/log.txt"
   tar -czf "$HERE/e2fsdroid_out.tar.gz" -C "$HERE" e2fsdroid_out
   exit 1
+fi
+# --- 3 real, confirmed bugs/gaps in this third-party build script on x86_64 ubuntu-latest; route
+# around each rather than giving up the whole build (per the owner's instruction) -----------------
+# (a) e2fsprogs/lib/ext2fs's own compile line hardcodes an absolute "-I/2/include" (almost certainly
+#     a leaked author-local path) instead of the correct repo-relative "../../../include" that every
+#     OTHER compile line in this same script correctly uses from the same directory depth -- without
+#     this fix, sparse_io.c's "#include <sparse/sparse.h>" (the vendored header, not a system one)
+#     can never be found.
+sed -i 's#-I/2/include#-I../../../include#' "$W/e2fsdroid_src/make.sh"
+# (b) liblog/logger_write.cpp uses std::unique_lock without including <mutex> -- compiled fine
+#     against whatever libstdc++ the author used when this was last touched, fails on this runner's
+#     newer libstdc++-15 which stopped transitively pulling <mutex> in from other standard headers.
+sed -i '1i #include <mutex>' "$W/e2fsdroid_src/liblog/logger_write.cpp"
+# (c) the script's own zlib build step is gated behind `if HOSTTYPE=arm||aarch64` -- on x86_64 it
+#     is skipped entirely, yet BOTH final link commands (mke2fs and e2fsdroid) unconditionally
+#     reference "../../zlib/libz.a" / "../../../zlib/libz.a". This is a real bug in the script for
+#     the exact x86_64 path its own README recommends. Work around it by placing the system
+#     zlib1g-dev static library at the path the link commands expect, instead of editing the link
+#     commands themselves (smaller, less risky diff).
+SYS_LIBZ=$(find /usr/lib /usr/lib/x86_64-linux-gnu -name 'libz.a' 2>/dev/null | head -n1)
+if [ -n "$SYS_LIBZ" ]; then
+  cp "$SYS_LIBZ" "$W/e2fsdroid_src/zlib/libz.a"
+  log "workaround (c): copied system $SYS_LIBZ -> e2fsdroid_src/zlib/libz.a (script's own arm/aarch64-only zlib build step never produces this on x86_64)"
+else
+  log "workaround (c) FAILED: no system libz.a found even after installing zlib1g-dev -- build will likely still fail at the final link step"
 fi
 ( cd "$W/e2fsdroid_src" && bash make.sh ) > "$OUT/build.txt" 2>&1
 BUILD_RC=$?

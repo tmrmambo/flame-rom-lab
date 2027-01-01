@@ -16,6 +16,18 @@
 # 2027-01-01: owner-requested follow-up scope addition, see analysis/DECISIONS.md same date.
 # Both fall inside `product`, already in scope, no repack_job.sh change needed.
 #
+# Rows 30-52 (system, 23 rows) added 2027-01-01 FU2: owner-requested removal of the REAL
+# com.google.android.adservices APEX (AdServicesApkGoogle.apk + SdkSandboxGoogle.apk + boot/
+# system-server classpath jars). This is the FIRST time this manifest reaches into the `system`
+# partition -- ci/repack_job.sh's TOUCHED_PARTS does NOT yet include `system` and MUST be extended
+# before this can actually run (same kind of deliberate, flagged scope extension as row 49's
+# vendor/mi_thermald addition). All 23 rows must be removed together: the .apex container plus its
+# AOT odex/vdex siblings (systemserverclasspath jars) plus its separate boot-framework-adservices
+# boot-image-EXTENSION files (arm + arm64 + the deduped top-level .vdex) -- leaving any subset behind
+# leaves stale ART artifacts referencing a deleted jar path. See analysis/DECISIONS.md same date,
+# "FOLLOW-UP 2027-01-01: real com.google.android.adservices APEX" for the full evidence chain and the
+# DELETE-GUARDED (not plain DELETE-OK) conditions.
+#
 # Format: partition<TAB>path-inside-partition  (no source_url column -- nothing is fetched, the target
 # is simply removed from the extracted tree)
 #
@@ -49,3 +61,26 @@ mi_ext	/product/data-app/SmartHome/SmartHome.apk
 vendor	/bin/mi_thermald
 product	/app/com.google.mainline.adservices/com.google.mainline.adservices.apk
 product	/app/com.google.mainline.telemetry/com.google.mainline.telemetry.apk
+system	/apex/com.google.android.adservices_compressed.apex
+system	/framework/oat/arm64/apex@com.android.adservices@javalib@service-adservices.jar@classes.odex
+system	/framework/oat/arm64/apex@com.android.adservices@javalib@service-adservices.jar@classes.odex.fsv_meta
+system	/framework/oat/arm64/apex@com.android.adservices@javalib@service-adservices.jar@classes.vdex
+system	/framework/oat/arm64/apex@com.android.adservices@javalib@service-adservices.jar@classes.vdex.fsv_meta
+system	/framework/oat/arm64/apex@com.android.adservices@javalib@service-sdksandbox.jar@classes.odex
+system	/framework/oat/arm64/apex@com.android.adservices@javalib@service-sdksandbox.jar@classes.odex.fsv_meta
+system	/framework/oat/arm64/apex@com.android.adservices@javalib@service-sdksandbox.jar@classes.vdex
+system	/framework/oat/arm64/apex@com.android.adservices@javalib@service-sdksandbox.jar@classes.vdex.fsv_meta
+system	/framework/arm/boot-framework-adservices.art
+system	/framework/arm/boot-framework-adservices.art.fsv_meta
+system	/framework/arm/boot-framework-adservices.oat
+system	/framework/arm/boot-framework-adservices.oat.fsv_meta
+system	/framework/arm/boot-framework-adservices.vdex
+system	/framework/arm/boot-framework-adservices.vdex.fsv_meta
+system	/framework/arm64/boot-framework-adservices.art
+system	/framework/arm64/boot-framework-adservices.art.fsv_meta
+system	/framework/arm64/boot-framework-adservices.oat
+system	/framework/arm64/boot-framework-adservices.oat.fsv_meta
+system	/framework/arm64/boot-framework-adservices.vdex
+system	/framework/arm64/boot-framework-adservices.vdex.fsv_meta
+system	/framework/boot-framework-adservices.vdex
+system	/framework/boot-framework-adservices.vdex.fsv_meta

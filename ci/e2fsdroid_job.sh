@@ -119,7 +119,12 @@ log "parsed features: $FEATURES"
 # that this image does NOT have (resize_inode, flex_bg are the two known absentees per prior research;
 # re-verify against the real $FEATURES string rather than assume).
 OFEAT="$(echo "$FEATURES" | tr ' ' ',')"
-for off in resize_inode flex_bg metadata_csum 64bit; do
+# mke2fs -t ext4 pulls in a much larger default feature set from /etc/mke2fs.conf's [fs_types]
+# ext4 profile than just resize_inode/flex_bg -- has_journal, metadata_csum, metadata_csum_seed,
+# 64bit and orphan_file are ALSO on by default and must be explicitly negated if the real image
+# (per its own, just-parsed $FEATURES above) does not have them, or mke2fs rejects the combination
+# outright ("Invalid filesystem option set") rather than silently keeping them.
+for off in resize_inode flex_bg metadata_csum metadata_csum_seed 64bit has_journal orphan_file quota project verity casefold stable_inodes; do
   case ",$FEATURES," in *",$off,"*) ;; *) OFEAT="$OFEAT,^$off" ;; esac
 done
 log "mke2fs -O string: $OFEAT"
@@ -166,13 +171,19 @@ missing=0
 while IFS=$'\t' read -r part path; do
   case "$part" in ''|'#'*|partition) continue ;; esac
   [ "$part" = "system" ] || continue
-  target="$W/tree_new$path"
+  # system_delete_check.py already established empirically (2027-01-01, DECISIONS.md) that the
+  # real on-disk prefix for these manifest rows is "/system" (23/23 hits with the prefix, 0/23
+  # without) -- this image's own root literally contains a nested "system/" directory (confirmed
+  # again just now: the BaseFS map's own paths came out as "/system/system/apex/..." once the
+  # "-a /system" mountpoint is added back on top). Use the same resolved prefix here.
+  target="$W/tree_new/system$path"
+  rel_for_removed_list="/system$path"
   if [ -f "$target" ]; then
     rm -f "$target"
     removed=$((removed+1))
-    echo "$path" >> "$removed_list"
+    echo "$rel_for_removed_list" >> "$removed_list"
   else
-    log "REMOVE TARGET MISSING in tree_new: $path"
+    log "REMOVE TARGET MISSING in tree_new: $rel_for_removed_list"
     missing=$((missing+1))
   fi
 done < "$REMOVE_MANIFEST"

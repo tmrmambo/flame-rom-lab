@@ -124,8 +124,8 @@ for off in resize_inode flex_bg metadata_csum 64bit; do
 done
 log "mke2fs -O string: $OFEAT"
 
-log "== 3. generate the BaseFS map of the ORIGINAL image via 'e2fsdroid -D' (pure extraction: no -f, no -s, no android_configure flags)"
-"$BIN/e2fsdroid_built" -D "$OUT/base_fs_original.txt" -a /system "$W/system_a_original.img" > "$OUT/basefs_extract.txt" 2>&1
+log "== 3. generate the BaseFS map of the ORIGINAL image via 'e2fsdroid -D' (pure extraction: no -f, no -s, no android_configure flags; -e because system_a.img is a plain raw ext4 file, not Android-sparse -- e2fsdroid defaults to expecting sparse input otherwise)"
+"$BIN/e2fsdroid_built" -e -D "$OUT/base_fs_original.txt" -a /system "$W/system_a_original.img" > "$OUT/basefs_extract.txt" 2>&1
 BFS_RC=$?
 log "e2fsdroid -D exit=$BFS_RC"
 cat "$OUT/basefs_extract.txt" | tee -a "$OUT/log.txt"

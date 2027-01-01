@@ -644,3 +644,160 @@ FIRMWARE SWEEP (run 47113490956 as root; the first two runs could not list the 7
   - **Artifact checked as instructed.** Downloaded `repack_out.tar.gz` (34,481,052 bytes) and extracted it: contains only logs and the `htmlviewer_imgtest`/`system_delete` working directories (precheck/rm/e2fsck reports, the 31.7 MB `system_a.blockpatch` debug artifact, etc.) -- **`super.img`, `vbmeta.img` and `vbmeta_system.img` are NOT present**, exactly as expected given steps 6/7's template-only status above. This is not a failure introduced by this session; it is the script's own long-standing, already-logged limitation, now actually reached and confirmed empirically for the first time (every prior run either stopped earlier or was never triggered for real).
 
 - **Net effect, stated plainly for whoever reads this next:** every one of this session's 3 assigned `ci/repack_job.sh` changes (system-partition htmlviewer write-back, system-partition AdServices delete, the one owner-approved build.prop edit) is now real, wired-in code that has been exercised once against the real firmware in CI and produced the expected result with no unresolved corruption or data loss. The pipeline as a whole is still **not** capable of producing a flashable image end-to-end -- `super.img` repacking (`lpmake`) and a real disabled `vbmeta`/`vbmeta_system` pair (the commands were already proven to work manually on `DESKTOP-EEP8ODE`, 2027-01-01 entry above, but never wired into the script itself) are the two remaining gaps, both pre-existing and out of this session's 3-item scope. **No real device has been flashed or will be; that remains a separate, owner-present step, not started.**
+
+
+## FOLLOW-UP 2027-01-01: feasibility of rebuilding system_a.img from scratch with the real AOSP mke2fs/e2fsdroid toolchain
+
+Owner asked us to explore (NOT switch to) an alternative to the working `debugfs`-surgery route: reconstruct
+`system_a.img` from a clean file tree using the actual tool AOSP uses to produce `shared_blocks`-featured ext4
+images, to see how close we could realistically get to the factory build process. Findings below; the debugfs
+route is untouched and remains this project's shipping approach -- nothing here changes that.
+
+### 1. Where the tool actually lives, and what it actually is
+`EXT4_FEATURE_RO_COMPAT_SHARED_BLOCKS` (bit `0x4000` in `s_feature_ro_compat`) is defined in
+`lib/ext2fs/ext2_fs.h` in AOSP's e2fsprogs fork, `https://android.googlesource.com/platform/external/e2fsprogs`
+(confirmed by fetching that exact file at `+/master/lib/ext2fs/ext2_fs.h`: the `EXT4_FEATURE_RO_COMPAT_FUNCS(shared_blocks, 4, SHARED_BLOCKS)`
+accessor macro is there, alongside `VERITY`, `PROJECT`, etc.). Upstream `tytso/e2fsprogs` on GitHub carries
+effectively the same header today because AOSP's e2fsprogs fork and upstream have substantially converged --
+the feature bit itself is visible in both.
+
+**Correction to the task's working assumption:** the dedup/sharing logic is NOT inside `mke2fs` at all. Reading
+the actual source (`contrib/android/e2fsdroid.c` and `contrib/android/basefs_allocator.c`, both present in
+upstream e2fsprogs under `contrib/android/`, also mirrored at the AOSP googlesource path above) shows:
+- `mke2fs` just creates an ordinary empty ext4 filesystem; it has no dedup/shared-block code path.
+- A second, separate tool called **`e2fsdroid`** populates the directory tree into that empty filesystem
+  (SELinux labeling, fs_config ownership/perms, Android sparse output) and optionally takes `-s` (sets
+  `EXT2_FLAG_SHARE_DUP`) plus `-d <base_fs_file>` (a block-ownership map emitted by a PRIOR build via `-D`).
+  `basefs_allocator.c`'s custom block allocator then reuses the previous build's physical block assignments
+  when the new directory tree requests the same logical content at the same path, and moves any block now
+  claimed by more than one file from its "exclusive" bitmap into a "dedup" bitmap available to whichever inode
+  asks first -- this is what sets `SHARED_BLOCKS` in the superblock.
+- **This mechanism is a build-reproducibility / incremental-build block-reuse allocator (keeps OTA diffs small
+  across builds of the same image), not a content-hash "find near-duplicate files and merge them" pass.** The
+  task background's "scans file content to find near-identical vndk libraries" framing is a plausible guess but
+  is NOT what the source actually does; I'm flagging this so nobody designs a block-level scan strategy around
+  an incorrect mental model. Real dedup only happens when the new tree and the supplied prior `-d` BaseFS map
+  happen to describe overlapping block ownership.
+
+### 2. Do you need to build ALL of AOSP, or is there a prebuilt?
+**No prebuilt host `mke2fs`/`e2fsdroid` with this feature ships anywhere in AOSP's `prebuilts/` tree** (checked:
+`prebuilts/build-tools` only carries generic bootstrap tools -- python, ninja, etc. -- not filesystem tools).
+Every normal AOSP build compiles `external/e2fsprogs` from source as a host tool on every single build (it is
+not cached/prebuilt upstream).
+
+However, building it does **not** require a full AOSP checkout/build either. `e2fsdroid`'s own `Android.bp`
+(`contrib/android/Android.bp`, fetched from GitHub mirror) shows it's a small `cc_binary` with `host_supported:
+true`, statically linking `libext2_com_err`, `libext2_misc`, `libext2fs`, `libsparse`, `libz` (all inside
+e2fsprogs itself, fully portable) plus `libcutils`, `libbase`, `liblog`, `libselinux`, `libcrypto` (Android
+platform libs from `system/core`, `external/selinux`, `external/boringssl` -- small, individually buildable,
+not requiring the rest of AOSP). This is confirmed lower-effort than "compile all of AOSP" by real prior art:
+several independent community repos already build standalone `mke2fs`+`e2fsdroid` host binaries outside AOSP
+(e.g. `LonelyFool/e2fsdroid_and_mke2fs`, `svoboda18/android_tools` -- the latter explicitly ports `e2fsdroid`,
+`ext2simg` and `mke2fs` to Windows/MinGW -- and `rkhat2/android-rom-repacker`, a stock-ROM repacking project
+that already uses exactly this `mke2fs` + `e2fsdroid` pair). So: **a handful of small library stubs/shims +
+e2fsprogs itself, not a multi-hundred-GB AOSP source tree.**
+
+### 3. Realistic build effort (Windows-no-WSL vs. ubuntu-latest CI)
+- **Windows without WSL (this machine, DESKTOP-EEP8ODE):** not realistic to attempt directly. `libselinux` and
+  Android's `libbase`/`libcutils`/`liblog` assume a POSIX environment and Android-specific headers; there is no
+  known native-MSVC build path for `e2fsdroid`, only MinGW ports (per the `svoboda18/android_tools` precedent,
+  which itself says it fixed "many UBs" -- i.e. it is not a turnkey clean build even there). Call this multiple
+  days of porting work with real risk of subtle bugs, not a weekend task, and this repo has no MinGW toolchain
+  set up today.
+- **ubuntu-latest CI (already proven to have root and to run real mount/mke2fs/e2fsck/debugfs work for this
+  project):** realistic. `libselinux-dev`, `libsparse-dev`/bundled libsparse source, `zlib1g-dev`, `libssl-dev`
+  (for `libcrypto`) are ordinary `apt` packages; `libbase`/`libcutils`/`liblog` are the main custom-porting
+  work (each is a few source files + headers, not a subsystem). Estimate: cloning `e2fsprogs` + writing a
+  standalone Makefile/CMake for just `misc/mke2fs.c` and `contrib/android/*` against those libs is a
+  half-day-to-two-day job for someone doing it for the first time, most of it fighting header/API-surface
+  mismatches between whatever `libbase`/`libcutils` version ends up vendored and what `e2fsdroid.c` expects. No
+  part of this was actually attempted this session (out of scope per the owner's ask -- estimate only, not a
+  build log).
+
+### 4. Real superblock parameters of the device's actual system_a.img (high confidence -- read from real data)
+Could not extract `system_a.img` locally on this Windows box (it lives inside the firmware's `super.img`
+dynamic-partition container, unlike standalone files such as `abl.elf`/`tz.mbn`; unpacking it needs
+`simg2img`+`lpunpack`, which this machine has neither natively nor via WSL). Instead of guessing, pulled the
+real `dumpe2fs -h` output this project's own CI already produced against the actual device image: GitHub
+Actions run `53114736906` (`ci/mount_rw_test.sh`, job "mounttest", artifact `mounttest`, file
+`dumpe2fs_before.txt`), downloaded via `gh run download` and read directly. This ran against a disposable copy
+of the real `parts/system_a.img` unpacked from this project's real firmware tgz (`OS3.0.303.0.WGUINXM`), sha256
+`b65c27be3ad2dc6176a92cac4a7cf66783c3e68c0641b0d357ee4a4c96e3e62d` for that specific copy -- not a guess, not a
+synthetic test image.
+
+High confidence (read directly from the real image's superblock):
+- Block size: 4096; Block count: 336264 (-> 336264*4096 = 1,377,337,344 bytes, exactly matches the avbtool
+  hashtree descriptor's recorded "Image Size: 1377337344 bytes" for this same partition -- cross-checked, consistent)
+- Inode count: 4576; inode size: 256; inodes per group: 416; blocks per group: 32768 (-> 11 block groups)
+- Filesystem features (RO_COMPAT + COMPAT + INCOMPAT combined as dumpe2fs prints them):
+  `ext_attr dir_index filetype extent sparse_super large_file huge_file uninit_bg dir_nlink extra_isize shared_blocks`
+  -- notably **no** `resize_inode`, **no** `flex_bg`, **no** `metadata_csum`/`64bit` (consistent with a
+  fixed-size, non-resizable, non-checksummed Android system partition built with `-O ^resize_inode,^flex_bg`
+  or equivalent `-O` exclusions)
+- Filesystem flags: `signed_directory_hash`; default mount options: `user_xattr acl`
+- Required/desired extra isize: 32 both
+- Default hash algorithm: half_md4; Directory Hash Seed: `68c4ab1d-572e-5f23-ba58-0710eeb6b142` (the real value
+  baked into this specific image -- reproducing it exactly only matters if byte-for-byte superblock identity is
+  a goal, which it is not for this project)
+- Filesystem UUID: `213befe9-65c5-5b89-bc7f-0ec42b79e533`; volume name / last-mounted-on: `/`
+- Reserved block count: 0; Free blocks at build time: 1022; Free inodes: 177 (i.e. the image ships almost
+  completely full on both axes -- expected for a size-optimized factory build, and also why any block-opening
+  headroom for new dedup experiments is essentially zero)
+- Mount count 0, max mount count -1, lifetime writes ~1 kB, "filesystem created" reads as the 2009 epoch-zero
+  placeholder -- all consistent with a deterministic/reproducible build invocation (`E2FSPROGS_FAKE_TIME`-style
+  fixed timestamp, as literally added to upstream mke2fs/libext2fs for exactly this purpose per
+  `tytso/e2fsprogs@e1f7100` "make filesystem image reproducible").
+
+Low confidence / NOT available (explicitly NOT guessed or fabricated):
+- No block-level or file-to-block dedup mapping survives anywhere in this project's existing artifacts. Checked
+  `analysis/reports/firmware_repack/*`, `bundle/filelists/system.tsv`, `bundle/manifests/system/`,
+  `ci/system_delete_restore_shared.py`'s own prior run outputs, and the htmlviewer/imgtest CI artifacts already
+  referenced elsewhewre in this file -- none of them record which specific files/inodes shared which physical
+  blocks. That mapping is Xiaomi's internal build-time `-d <base_fs_file>` input to `e2fsdroid`, generated by
+  their own build infrastructure from a prior internal build; it was never public and nothing in this project's
+  existing data reconstructs it. Do not treat any future superblock dump as implying otherwise unless it's
+  accompanied by an actual BaseFS-format block list.
+
+### 5. Best-effort mke2fs + e2fsdroid command draft (clearly marked per-field confidence)
+```
+# Step 1: empty ext4 shell -- every numeric/flag value here is read directly from the real image (HIGH confidence)
+mke2fs -F -q -t ext4 -b 4096 -I 256 -L "/" -m 0 \
+  -O ext_attr,dir_index,filetype,extent,sparse_super,large_file,huge_file,uninit_bg,dir_nlink,extra_isize,^resize_inode,^flex_bg \
+  -U 213befe9-65c5-5b89-bc7f-0ec42b79e533 \
+  -E hash_seed=68c4ab1d-572e-5f23-ba58-0710eeb6b142 \
+  system_a_rebuilt.img 336264
+
+# Step 2: populate + label + (attempt) dedup -- needs a build of e2fsdroid with SHARED_BLOCKS support (section 2/3)
+e2fsdroid -e -T 0 \
+  -S file_contexts.bin \
+  -C fs_config_system \
+  -p PRODUCT_OUT_DIR -a /system \
+  -f system_tree/ \
+  -s \
+  system_a_rebuilt.img
+```
+LOW/guessed in the above (no real source for these in this project): the exact `-O` feature string order/set
+(derived only by elimination from the feature list, not confirmed against any recorded `mke2fs` invocation);
+`file_contexts.bin`/`fs_config_system` paths and content (never captured for this image); omitting `-d
+<base_fs_file>` entirely, because section 4 confirms no such map exists for this image, which means this
+command as written **cannot reproduce the original's actual shared-block layout** -- it would only produce *a*
+valid `shared_blocks`-featured ext4 image, with its own (different) set of incidentally-shared blocks, not a
+byte-identical or layout-identical rebuild of Xiaomi's real `system_a.img`.
+
+### 6. Honest feasibility verdict
+**Not worth pursuing further as a path to replace the debugfs approach; the debugfs route is and should remain
+this project's shipping answer.** Two independent blockers, either one alone would already be disqualifying:
+- **Tool acquisition is solved-but-nontrivial** (half-day-to-two-day CI build, no realistic Windows-native path,
+  no prebuilt exists) -- annoying but not fundamentally blocking.
+- **Parameter/mapping reconstruction is fundamentally incomplete, not just effortful.** Section 4 shows the one
+  piece that actually matters for a faithful rebuild -- which files shared which blocks -- is internal Xiaomi
+  build tooling output that was never captured anywhere this project has access to, and there's no forensic way
+  to recover it after the fact (the on-disk image carries no block-to-owner-file provenance once blocks are
+  shared; that bookkeeping only exists transiently inside `e2fsdroid`'s in-memory BaseFS allocator during the
+  original build). Even with a working toolchain, the best achievable result is "a different, original,
+  valid `shared_blocks` ext4 image with our own file tree," never a reconstruction of Xiaomi's actual build.
+  Since the project's actual goal is editing the EXISTING image (remove/patch specific files), not producing a
+  from-scratch replacement, this gap makes the whole rebuild-from-scratch route strictly worse than directly
+  editing what already works.
+- Recommendation: close this exploration. Keep `debugfs` surgery (already integration-tested, already proven
+  twice in CI) as the project's one and only system-partition edit mechanism going forward.

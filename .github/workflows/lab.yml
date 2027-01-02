@@ -418,6 +418,27 @@ jobs:
           compression-level: 0
           retention-days: 3
 
+  e2fsdroid_build_bin:
+    # ADDED 2027-01-02 (owner request): build-ONLY job so the mke2fs/e2fsdroid binaries (with
+    # all 4 known build-time fixes already applied) can be packaged as a GitHub Release asset and
+    # downloaded by later runs instead of rebuilding from source every time. See
+    # ci/e2fsdroid_build_job.sh and analysis/DECISIONS.md's 2027-01-02 FOLLOW-UP.
+    if: ${{ inputs.mode == 'e2fsdroid_build_bin' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash ci/free_space.sh
+      - name: Build mke2fs/e2fsdroid from source (one-time, to be cached as a release asset)
+        run: bash ci/e2fsdroid_build_job.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2fsdroid_bin
+          path: e2fsdroid_bin_out.tar.gz
+          compression-level: 0
+          retention-days: 3
+
   binstr:
     if: ${{ inputs.mode == 'binstr' }}
     runs-on: ubuntu-latest

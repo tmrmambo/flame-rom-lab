@@ -16,6 +16,13 @@
 # hardcoded), cross-checked against the previously-recorded 1377337344-byte figure, then the image is
 # explicitly truncated to that boundary before avbtool computes a brand-new real hashtree over it.
 #
+# 2027-01-02: system (ext4)'s edit mechanism SWITCHED from debugfs surgery to a full e2fsdroid
+# -d <base_fs> rebuild -- see the new step 4d/4e below and analysis/DECISIONS.md's 2027-01-02
+# FOLLOW-UP for the fair (AVB-hashtree-footer-parity) comparison that motivated it. Not a space
+# win; switched for correctness (e2fsck -fn comes out fully clean, unlike the debugfs route's one
+# persistent htmlviewer i_size finding) now that the mke2fs/e2fsdroid toolchain's build-time cost
+# is eliminated (cached as a GitHub Release asset, ci/e2fsdroid_build_job.sh).
+#
 # Scope unchanged from the prior scaffold: EROFS-only milestone (product/system_ext/mi_ext) + vendor
 # (one removal) + system (ext4, htmlviewer write-back + AdServices delete); system_dlkm/odm/vendor_dlkm
 # and every other unmodified dynamic partition are carried through byte-identical.
@@ -37,19 +44,20 @@ TOUCHED_PARTS="product system_ext mi_ext vendor system"   # EROFS milestone (pro
 # the design doc summary (analysis/DECISIONS.md: "product / system_ext / mi_ext / vendor / odm are EROFS
 # (lz4 0padding, 4K blocks)", sourced from the apks job's `file -b` image_facts dump).
 #
-# system added 2027-01-01 for: (a) the com.android.htmlviewer dex patch write-back (step 4d below) and
-# (b) the DELETE-GUARDED com.google.android.adservices APEX removal (step 4e below, 23 files,
-# analysis/repack_remove_manifest.tsv rows 30-52). system_a.img is ext4 + shared_blocks, NOT EROFS --
-# it is deliberately EXCLUDED from the generic "extract with fsck.erofs / rebuild with mkfs.erofs"
-# loops below (steps 3 and 5 both skip it explicitly) and handled by its own two dedicated steps that
-# edit the raw image directly (debugfs / ci/imgtest.py), per analysis/reports/firmware_repack/
-# system_partition_delete_design.md. A real `mount -o loop,rw` alternative was tried and tested first
-# (2027-01-01, ci/mount_rw_test.sh, CI runs 53114736906 and 53115730391) and FAILED outright on both
-# attempts (`mount -o loop,rw` AND a manual losetup+mount retry, both exit 32 "wrong fs type, bad
-# option, bad superblock") -- consistent with upstream reports that EXT4_FEATURE_RO_COMPAT_SHARED_BLOCKS
-# has never had kernel write support (it is a build-time-only, permanently-read-only-by-design ext4
-# feature), not a permissions or CI-environment quirk. See analysis/DECISIONS.md 2027-01-01 entry for
-# the full evidence. debugfs stays the method.
+# system added 2027-01-01 for: (a) the com.android.htmlviewer dex patch write-back and (b) the
+# DELETE-GUARDED com.google.android.adservices APEX removal (23 files, analysis/
+# repack_remove_manifest.tsv rows 30-52) -- both now applied via step 4d/4e's e2fsdroid tree
+# rebuild (2027-01-02), not the original debugfs surgery. system_a.img is ext4 + shared_blocks,
+# NOT EROFS -- it is deliberately EXCLUDED from the generic "extract with fsck.erofs / rebuild
+# with mkfs.erofs" loops below (steps 3 and 5 both skip it explicitly). A real `mount -o loop,rw`
+# alternative was tried and tested first (2027-01-01, ci/mount_rw_test.sh, CI runs 53114736906 and
+# 53115730391) and FAILED outright on both attempts (`mount -o loop,rw` AND a manual losetup+mount
+# retry, both exit 32 "wrong fs type, bad option, bad superblock") -- consistent with upstream
+# reports that EXT4_FEATURE_RO_COMPAT_SHARED_BLOCKS has never had kernel write support (it is a
+# build-time-only, permanently-read-only-by-design ext4 feature), not a permissions or
+# CI-environment quirk. See analysis/DECISIONS.md 2027-01-01 entry for that evidence, and the
+# 2027-01-02 FOLLOW-UP for why the in-place-edit route (debugfs) was replaced by a rebuild route
+# (e2fsdroid) rather than trying harder to make in-place writes work.
 #
 # All 8 *_a logical partitions in group qti_dynamic_partitions_a (per bundle/meta/lpdump.txt /
 # lpdump_original.txt): odm, product, system, system_dlkm, system_ext, vendor, vendor_dlkm, mi_ext.
@@ -160,7 +168,7 @@ removed=0
 while IFS=$'\t' read -r part path; do
   case "$part" in ''|'#'*|partition) continue ;; esac
   if [ "$part" = "system" ]; then
-    log "deferring system-partition remove row ($part$path) to step 4e (ext4 debugfs delete, not an extracted-tree rm -f)"
+    log "deferring system-partition remove row ($part$path) to step 4d/4e (e2fsdroid rebuild's own tree-edit loop, not an extracted-tree rm -f)"
     continue
   fi
   target="extract/$part$path"
@@ -220,84 +228,148 @@ else
   exit 1
 fi
 
-log "== 4d. system (ext4): com.android.htmlviewer dex-patch write-back (ci/imgtest.py, proven 2026-12-03 k / run 47114682541)"
-# Not the generic repack_manifest.tsv tree-copy loop (step 4 above): system_a.img is a raw ext4 image,
-# never extracted to a tree (step 3 skips it). This reuses the exact block-overwrite method already
-# proven for this same file: overwrite the inode's data blocks at their physical positions, shrink
-# i_size with a raw 4-byte inode write, relocate any self-dedup (same-inode) duplicate block into a
-# spare tail block -- all read-only-checked first, abort if anything does not match the preconditions
-# ci/imgtest.py already enforces (no block of the file shared with ANOTHER inode, extent tree depth 0,
-# new file must not be larger than the original). Real asset source: GitHub Release "pilot-htmlviewer-1"
-# (analysis/DECISIONS.md 2026-12-03 i/k; analysis/BUILD_MANIFEST.md line 27's pointer), same URL this
-# project's own mode=imgtest CI job already fetches (.github/workflows/lab.yml).
+# PRODUCTION SWITCH 2027-01-02 (see analysis/DECISIONS.md FOLLOW-UP of the same date): steps
+# 4d/4e's debugfs surgery (in-place htmlviewer block-overwrite + in-place AdServices debugfs rm)
+# are REPLACED by a full e2fsdroid -d <base_fs> rebuild of system_a.img, validated standalone
+# across ci/e2fsdroid_job.sh runs 53264294064 (clean e2fsck, 40/40 unchanged-file block-position
+# match) and 53272882933 (same, plus the AVB-hashtree-footer parity check this switch relies on).
+# Rationale, stated plainly: NOT a real space win (see DECISIONS.md -- once both routes carry an
+# equivalent AVB hashtree footer the sizes are byte-identical, because hashtree size is a
+# function of block count, not content). The reason to switch is correctness/robustness: this
+# route's e2fsck -fn comes out FULLY clean (exit 0), unlike the debugfs route's one persistent,
+# already-documented, non-fatal finding (htmlviewer's inode i_size left pointing past EOF by the
+# raw block-overwrite method, "Inode 3934, i_size is ... should be ...", present every debugfs
+# run since 2026-12-03); it also means a genuine, fresh ext4 filesystem rather than a hand-edited
+# one, with no on-disk block-sharing bookkeeping left for later edits to reason about by hand. The
+# 2026-12-03/2027-01-01 objection to a from-scratch rebuild (no real Xiaomi BaseFS map exists) is
+# moot here because the BaseFS map is generated fresh, every run, from THIS run's own just-pulled
+# pre-edit parts/system_a.img (which this project fully owns) -- not from any lost Xiaomi map.
+log "== 4d/4e. system (ext4): full rebuild via e2fsdroid -d <base_fs> (replaces debugfs surgery)"
+log "-- 4d/4e.0: get mke2fs/e2fsdroid -- prebuilt GitHub Release first, source build as fallback (ci/e2fsdroid_build_job.sh)"
+REL_TAG="e2fsdroid-prebuilt-2027-01-02"
+REL_BASE="https://github.com/tmrmambo/flame-rom-lab/releases/download/$REL_TAG"
+FETCH_OK=0
+if curl -fsSL --retry 3 -o "$BIN/e2fsdroid_built" "$REL_BASE/e2fsdroid_built" \
+   && curl -fsSL --retry 3 -o "$BIN/mke2fs_built" "$REL_BASE/mke2fs_built" \
+   && chmod +x "$BIN/e2fsdroid_built" "$BIN/mke2fs_built" \
+   && "$BIN/mke2fs_built" -V > "$OUT/mke2fs_version.txt" 2>&1; then
+  FETCH_OK=1
+  log "downloaded prebuilt mke2fs/e2fsdroid from GitHub Release '$REL_TAG'"
+else
+  log "prebuilt download/verify from '$REL_TAG' FAILED -- building from source (LonelyFool/e2fsdroid_and_mke2fs)"
+fi
+if [ "$FETCH_OK" -ne 1 ]; then
+  sudo apt-get update -qq
+  sudo apt-get install -y -qq clang zlib1g-dev android-sdk-libsparse-utils 2>&1 | tail -n 5
+  for pkg in libsepol-dev libsepol2-dev libsepol1-dev; do
+    if sudo apt-get install -y -qq "$pkg" 2>>"$OUT/apt_sepol.txt"; then break; fi
+  done
+  git clone --depth 1 https://github.com/LonelyFool/e2fsdroid_and_mke2fs.git "$W/e2fsdroid_src" > "$OUT/e2fsdroid_clone.txt" 2>&1 \
+    || { log "e2fsdroid_and_mke2fs clone FAILED -- stopping"; exit 1; }
+  sed -i 's#-I/2/include#-I../../../include#' "$W/e2fsdroid_src/make.sh"
+  sed -i '1i #include <mutex>' "$W/e2fsdroid_src/liblog/logger_write.cpp"
+  sed -i 's/extern pid_t gettid();/\/\/ removed: glibc >= 2.30 unistd.h already declares gettid() with __THROW, conflicting otherwise/' \
+    "$W/e2fsdroid_src/include/cutils/threads.h"
+  SYS_LIBZ=$(find /usr/lib /usr/lib/x86_64-linux-gnu -name 'libz.a' 2>/dev/null | head -n1)
+  [ -n "$SYS_LIBZ" ] && cp "$SYS_LIBZ" "$W/e2fsdroid_src/zlib/libz.a"
+  ( cd "$W/e2fsdroid_src" && bash make.sh ) > "$OUT/e2fsdroid_build.txt" 2>&1
+  E2FSDROID_BIN="$W/e2fsdroid_src/e2fsprogs/contrib/android/e2fsdroid"
+  MKE2FS_BIN="$W/e2fsdroid_src/e2fsprogs/misc/mke2fs"
+  if [ ! -x "$E2FSDROID_BIN" ] || [ ! -x "$MKE2FS_BIN" ]; then
+    log "source build FAILED -- see $OUT/e2fsdroid_build.txt, stopping"; tail -n 60 "$OUT/e2fsdroid_build.txt"; exit 1
+  fi
+  cp "$E2FSDROID_BIN" "$BIN/e2fsdroid_built"; cp "$MKE2FS_BIN" "$BIN/mke2fs_built"
+fi
+
+log "-- 4d/4e.1: real superblock parameters of THIS run's stock (pre-edit) parts/system_a.img"
+dumpe2fs -h parts/system_a.img > "$OUT/dumpe2fs_system_stock.txt" 2>&1
+SYS_BLOCK_SIZE=$(awk -F': +' '/^Block size:/{print $2}' "$OUT/dumpe2fs_system_stock.txt")
+SYS_BLOCK_COUNT=$(awk -F': +' '/^Block count:/{print $2}' "$OUT/dumpe2fs_system_stock.txt")
+SYS_INODE_COUNT=$(awk -F': +' '/^Inode count:/{print $2}' "$OUT/dumpe2fs_system_stock.txt")
+SYS_INODE_SIZE=$(awk -F': +' '/^Inode size:/{print $2}' "$OUT/dumpe2fs_system_stock.txt")
+SYS_FS_UUID=$(awk -F': +' '/^Filesystem UUID:/{print $2}' "$OUT/dumpe2fs_system_stock.txt")
+SYS_HASH_SEED=$(awk -F': +' '/^Directory Hash Seed:/{print $2}' "$OUT/dumpe2fs_system_stock.txt")
+SYS_FEATURES=$(awk -F': +' '/^Filesystem features:/{print $2}' "$OUT/dumpe2fs_system_stock.txt")
+log "parsed: block_size=$SYS_BLOCK_SIZE block_count=$SYS_BLOCK_COUNT inode_count=$SYS_INODE_COUNT inode_size=$SYS_INODE_SIZE uuid=$SYS_FS_UUID"
+if [ "$((SYS_BLOCK_COUNT * SYS_BLOCK_SIZE))" != "$SYSTEM_ORIG_SIZE" ]; then
+  log "UNEXPECTED: block_count*block_size ($((SYS_BLOCK_COUNT * SYS_BLOCK_SIZE))) != step 2b's AVB-footer-derived boundary ($SYSTEM_ORIG_SIZE) -- stopping rather than trust a mismatched geometry"
+  exit 1
+fi
+# Same -O feature-string derivation ci/e2fsdroid_job.sh already validated (shared_blocks excluded
+# from mke2fs's own -O allowlist -- set automatically by e2fsdroid -s instead; every ext4-profile
+# default mke2fs would otherwise turn on that this real image does not have is explicitly negated).
+SYS_OFEAT="$(echo "$SYS_FEATURES" | tr ' ' '\n' | grep -v '^shared_blocks$' | paste -sd, -)"
+for off in resize_inode flex_bg metadata_csum metadata_csum_seed 64bit has_journal quota project verity casefold stable_inodes; do
+  case ",$SYS_FEATURES," in *",$off,"*) ;; *) SYS_OFEAT="$SYS_OFEAT,^$off" ;; esac
+done
+log "mke2fs -O string: $SYS_OFEAT"
+
+log "-- 4d/4e.2: BaseFS map of THIS run's own stock system_a.img (e2fsdroid -D) + rdump its tree"
+"$BIN/e2fsdroid_built" -e -D "$OUT/system_base_fs.txt" -a /system parts/system_a.img > "$OUT/system_basefs_extract.txt" 2>&1
+BFS_RC=$?; BFS_LINES=$(wc -l < "$OUT/system_base_fs.txt" 2>/dev/null || echo 0)
+log "e2fsdroid -D exit=$BFS_RC, base_fs lines=$BFS_LINES"
+if [ "$BFS_RC" -ne 0 ] || [ "$BFS_LINES" -lt 2 ]; then
+  log "BaseFS extraction FAILED or empty -- stopping before any system rebuild"; exit 1
+fi
+rm -rf "$W/system_tree_orig"; mkdir -p "$W/system_tree_orig"
+debugfs -R "rdump / $W/system_tree_orig" parts/system_a.img > "$OUT/system_rdump.txt" 2>&1
+log "rdump: $(find "$W/system_tree_orig" -type f | wc -l) files"
+
+log "-- 4d/4e.3: build the edited tree (copy + htmlviewer replace + 23 AdServices removes)"
+rm -rf "$W/system_tree_new"; cp -a "$W/system_tree_orig" "$W/system_tree_new"
 HTMLVIEWER_URL="https://github.com/tmrmambo/flame-rom-lab/releases/download/pilot-htmlviewer-1/HTMLViewer_patched.apk"
-HTMLVIEWER_PATH_IN_IMG="/system/priv-app/HTMLViewer/HTMLViewer.apk"
-HV_OUT="$OUT/htmlviewer_imgtest"; mkdir -p "$HV_OUT"
-curl -fsSL --retry 3 -o "$W/htmlviewer_patched.apk" "$HTMLVIEWER_URL" || { log "HTMLViewer patched-APK download FAILED"; exit 1; }
-sha256sum "$W/htmlviewer_patched.apk" | tee "$HV_OUT/patched.sha256"
-cp "parts/system_a.img" "$W/system_a_pre_htmlviewer.img"   # read-only reference for imgtest.py's "orig" argument
-python3 "$HERE/ci/imgtest.py" "$W/system_a_pre_htmlviewer.img" "parts/system_a.img" "$W/htmlviewer_patched.apk" \
-  "$HTMLVIEWER_PATH_IN_IMG" "$HV_OUT" --apply 2>&1 | tee "$HV_OUT/log.txt"
-HV_VERDICT=$(python3 -c "import json;print(json.load(open('$HV_OUT/report.json'))['verdict'])" 2>/dev/null || echo "NO_REPORT")
-log "htmlviewer write-back verdict=$HV_VERDICT"
-case "$HV_VERDICT" in
-  applied_ok) log "htmlviewer write-back OK, parts/system_a.img updated in place" ;;
-  *) log "htmlviewer write-back FAILED or inconclusive (verdict=$HV_VERDICT) -- see $HV_OUT/report.json and log.txt, stopping"; exit 1 ;;
-esac
+curl -fsSL --retry 3 -o "$W/htmlviewer_patched.apk" "$HTMLVIEWER_URL" || { log "HTMLViewer download FAILED"; exit 1; }
+HV_DEST="$W/system_tree_new/priv-app/HTMLViewer/HTMLViewer.apk"
+[ -f "$HV_DEST" ] || { log "htmlviewer target not found in system_tree_new -- stopping"; exit 1; }
+cp "$W/htmlviewer_patched.apk" "$HV_DEST"
+log "htmlviewer replaced (size now $(stat -c%s "$HV_DEST"))"
+sys_removed=0; sys_missing=0
+while IFS=$'\t' read -r part path; do
+  case "$part" in ''|'#'*|partition) continue ;; esac
+  [ "$part" = "system" ] || continue
+  target="$W/system_tree_new/system$path"
+  if [ -f "$target" ]; then rm -f "$target"; sys_removed=$((sys_removed+1));
+  else log "REMOVE TARGET MISSING: /system$path"; sys_missing=$((sys_missing+1)); fi
+done < "$REMOVE_MANIFEST"
+log "AdServices removals: removed=$sys_removed missing=$sys_missing (expect removed=23 missing=0)"
+if [ "$sys_missing" -ne 0 ]; then log "one or more AdServices remove targets missing -- stopping"; exit 1; fi
 
-log "== 4e. system (ext4): com.google.android.adservices DELETE-GUARDED removal (debugfs, 4-phase design)"
-# analysis/reports/firmware_repack/system_partition_delete_design.md, full rationale + risk assessment.
-# 4 phases, each a hard gate -- a failure at any phase stops before lpmake/vbmeta ever run:
-#   1 (system_delete_check.py): read-only precheck -- stat/extent-map every of the 23 targets, resolve
-#     the real path-prefix convention against the live image (not assumed), sweep EVERY inode in the
-#     filesystem for any physical block also mapped by a SURVIVING inode (shared_blocks has no on-disk
-#     reference count, so there is no shortcut).
-#   2 (system_delete_apply.sh): the real `debugfs -w rm` deletion, generated from phase 1's own
-#     already-resolved target list.
-#   3 (system_delete_restore_shared.py): re-mark allocated any block phase 1 found still needed by a
-#     surviving inode (expected to be a no-op for these 23 files, but checked, not assumed).
-#   4 (check_e2fsck_diff.py): e2fsck -fn before vs. after, strict allowlist (only the two benign
-#     free-blocks/free-inodes summary-counter lines may differ) -- CI-blocking, not advisory.
-SYS_OUT="$OUT/system_delete"; mkdir -p "$SYS_OUT"
-cp "parts/system_a.img" "$W/system_a_before_delete.img"   # Phase 0 / Phase 4 "before" reference
-python3 "$HERE/ci/system_delete_check.py" "parts/system_a.img" "$REMOVE_MANIFEST" "$SYS_OUT" \
-  || { log "system delete Phase 1 (precheck) BLOCKED -- see $SYS_OUT/precheck_report.json, stopping"; exit 1; }
-bash "$HERE/ci/system_delete_apply.sh" "parts/system_a.img" "$SYS_OUT/precheck_report.json" "$SYS_OUT" \
-  || { log "system delete Phase 2 (debugfs rm) FAILED -- see $SYS_OUT/rm_log.txt, stopping"; exit 1; }
-python3 "$HERE/ci/system_delete_restore_shared.py" "parts/system_a.img" "$SYS_OUT/precheck_report.json" \
-  || { log "system delete Phase 3 (shared-block restore) FAILED, stopping"; exit 1; }
-e2fsck -fn "$W/system_a_before_delete.img" > "$SYS_OUT/e2fsck_before.txt" 2>&1; e2fsck_before_rc=$?
-e2fsck -fn "parts/system_a.img"            > "$SYS_OUT/e2fsck_after.txt"  2>&1; e2fsck_after_rc=$?
-log "e2fsck -fn exit codes: before=$e2fsck_before_rc after=$e2fsck_after_rc (0=clean; e2fsck's own convention, -n means report-only so 1 here means it found something it WOULD fix, i.e. not actually clean)"
-if [ "$e2fsck_after_rc" -gt "$e2fsck_before_rc" ]; then
-  log "system delete Phase 4 FAILED -- e2fsck -fn exit code got WORSE after the edit ($e2fsck_before_rc -> $e2fsck_after_rc), stopping before lpmake"
+log "-- 4d/4e.4: mke2fs (real params, -N pinned) + e2fsdroid -s -d <base_fs> populate"
+rm -f "$W/system_a_rebuilt.img"
+"$BIN/mke2fs_built" -F -q -t ext2 -b "$SYS_BLOCK_SIZE" -I "$SYS_INODE_SIZE" -N "$SYS_INODE_COUNT" -L "/" -m 0 \
+  -O "$SYS_OFEAT" -U "$SYS_FS_UUID" -E "hash_seed=$SYS_HASH_SEED" \
+  "$W/system_a_rebuilt.img" "$SYS_BLOCK_COUNT" > "$OUT/mke2fs_system_run.txt" 2>&1
+[ $? -eq 0 ] && [ -s "$W/system_a_rebuilt.img" ] || { log "mke2fs FAILED -- see $OUT/mke2fs_system_run.txt, stopping"; exit 1; }
+"$BIN/e2fsdroid_built" -e -s -d "$OUT/system_base_fs.txt" -a /system -f "$W/system_tree_new" \
+  "$W/system_a_rebuilt.img" > "$OUT/e2fsdroid_system_populate.txt" 2>&1
+[ $? -eq 0 ] || { log "e2fsdroid populate FAILED -- see $OUT/e2fsdroid_system_populate.txt, stopping"; exit 1; }
+REBUILT_SIZE=$(stat -c%s "$W/system_a_rebuilt.img")
+log "rebuilt system_a.img size=$REBUILT_SIZE bytes (expect == $SYSTEM_ORIG_SIZE)"
+if [ "$REBUILT_SIZE" != "$SYSTEM_ORIG_SIZE" ]; then
+  log "UNEXPECTED: rebuilt image size ($REBUILT_SIZE) != the confirmed ext4-data boundary ($SYSTEM_ORIG_SIZE) -- stopping rather than ship a wrongly-sized image"
   exit 1
 fi
-python3 "$HERE/ci/check_e2fsck_diff.py" "$SYS_OUT/e2fsck_before.txt" "$SYS_OUT/e2fsck_after.txt" \
-  || { log "system delete Phase 4 (e2fsck -fn strict gate) FAILED -- unexplained filesystem diff, stopping before lpmake"; exit 1; }
-log "system (ext4) AdServices deletion: all 4 phases OK, parts/system_a.img updated in place"
 
-log "== 4g. system (ext4): confirm the htmlviewer/AdServices edits left the total image size unchanged, then truncate to the REAL ext4-data boundary captured in step 2b"
-# steps 4d (ci/imgtest.py, in-place block overwrite + i_size shrink) and 4e (debugfs -w rm, which never
-# resizes an ext4 image -- ext4 has no online-shrink-the-container operation, only frees blocks inside
-# the existing fixed-size container) are both in-place edits that must not change system_a.img's total
-# byte size. Verified here, not assumed, before trusting SYSTEM_ORIG_SIZE (captured pre-edit in step 2b)
-# as still the correct cut point between real ext4 data and the now-stale stock hashtree+FEC+footer tail.
+log "-- 4d/4e.5: e2fsck -fn hard gate -- must be fully clean (exit 0), this is a freshly-built filesystem so there is no 'before' to diff against"
+e2fsck -fn "$W/system_a_rebuilt.img" > "$OUT/e2fsck_system_rebuilt.txt" 2>&1
+E2FSCK_SYS_RC=$?
+cat "$OUT/e2fsck_system_rebuilt.txt" | tee -a "$OUT/log.txt"
+if [ "$E2FSCK_SYS_RC" -ne 0 ]; then
+  log "e2fsck -fn on the rebuilt system_a.img is NOT clean (exit=$E2FSCK_SYS_RC) -- stopping before lpmake, do not ship a corrupt filesystem"
+  exit 1
+fi
+log "e2fsck -fn clean (exit 0) -- rebuilt system_a.img passes the hard gate"
+cp parts/system_a.img "$W/system_a_stock_reference.img"   # keep the pre-rebuild stock copy for reference/debugging
+cp "$W/system_a_rebuilt.img" parts/system_a.img
+log "parts/system_a.img replaced with the e2fsdroid rebuild (htmlviewer + 23 AdServices removes applied)"
+
+log "== 4g. system (ext4): size already == the real ext4-data boundary (no truncation needed -- e2fsdroid's rebuild has no stale stock hashtree+FEC tail to drop)"
 SYSTEM_TOTAL_SIZE_AFTER_EDITS=$(stat -c %s parts/system_a.img)
-if [ "$SYSTEM_TOTAL_SIZE_AFTER_EDITS" != "$SYSTEM_TOTAL_SIZE_STOCK" ]; then
-  log "UNEXPECTED: system_a.img total size changed during the htmlviewer/AdServices edits ($SYSTEM_TOTAL_SIZE_STOCK -> $SYSTEM_TOTAL_SIZE_AFTER_EDITS bytes) -- the size-invariant assumption this step depends on is FALSE this run, stopping rather than truncate at a now-wrong offset"
+if [ "$SYSTEM_TOTAL_SIZE_AFTER_EDITS" != "$SYSTEM_ORIG_SIZE" ]; then
+  log "UNEXPECTED: parts/system_a.img size ($SYSTEM_TOTAL_SIZE_AFTER_EDITS) != SYSTEM_ORIG_SIZE ($SYSTEM_ORIG_SIZE) -- stopping"
   exit 1
 fi
-log "confirmed: system_a.img total size is unchanged by this run's edits ($SYSTEM_TOTAL_SIZE_AFTER_EDITS bytes) -- the stock boundary at $SYSTEM_ORIG_SIZE bytes is still the correct cut point"
-# Explicit truncation, not avbtool's own existing-footer auto-detect-and-truncate fallback (which DOES
-# exist -- add_hashtree_footer() reads an AvbFooter at image_size-64 and truncates to
-# footer.original_image_size if found, tools/avb/avbtool.py ~line 3728 -- confirmed by reading the
-# source on DESKTOP-EEP8ODE) -- truncating here ourselves, to this step's own just-re-verified
-# SYSTEM_ORIG_SIZE, means the boundary actually used never silently depends on that stock footer still
-# being byte-for-byte intact after this run's own edits; it is always this step's explicit, checked value.
-cp parts/system_a.img "$W/system_a_with_stale_tree.img"
-truncate -s "$SYSTEM_ORIG_SIZE" parts/system_a.img
-log "truncated parts/system_a.img $SYSTEM_TOTAL_SIZE_AFTER_EDITS -> $(stat -c %s parts/system_a.img) bytes (dropped the stale stock hashtree+FEC+vbmeta+footer tail)"
+log "confirmed: parts/system_a.img is exactly $SYSTEM_TOTAL_SIZE_AFTER_EDITS bytes (the real ext4-data boundary) -- ready for avbtool add_hashtree_footer"
 
 log "== 4h. system (ext4): avbtool add_hashtree_footer on the truncated (real-data-only) image -- same recipe as step 7's product/system_ext/mi_ext/vendor, partition_size 0"
 AVB_DESC="$W/avb_desc"; mkdir -p "$AVB_DESC"

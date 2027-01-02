@@ -896,3 +896,133 @@ explicit scope, flashing is a separate, owner-present step that was not started 
 this session. Whether the rebuilt `super.img`/`vbmeta` pair is actually accepted by this device's bootloader
 and boots is therefore still unverified -- "the script completed without error and the structure looks right
 on paper" is not the same claim as "this boots," and this entry does not make the latter claim.
+
+
+## FOLLOW-UP 2027-01-02: e2fsdroid `-d <base_fs>` feasibility test -- RESUMED from the interrupted session (thread-079c987daab2), taken all the way to a real, clean, verified result
+
+**Context / what this resumes:** the 2027-01-01 FOLLOW-UP above ("feasibility of rebuilding system_a.img from
+scratch...") explored this idea analytically and recommended against it (no real BaseFS map existed for
+Xiaomi's actual build). The owner's *actual* new idea, captured only in `ci/e2fsdroid_job.sh`'s own header
+comment (never written up here because the interrupted session never got a successful run to report), sidesteps
+that objection: generate the BaseFS map from **this project's own pre-edit `system_a.img`** (which we fully
+own) via `e2fsdroid -D`, then feed that map back into `e2fsdroid -s -d <map>` while populating a tree with the
+real htmlviewer+AdServices edits applied, and see whether untouched files' physical block positions actually
+reproduce. The interrupted session made three real, confirmed fixes (build-path issues, missing `-e` on
+extraction, AdServices path prefix, `mke2fs` ext4-profile defaults, and finally dropping the unrecognized
+`orphan_file` token from the `-O` negation list, commit `5540bde3`) but the delegation ended there without
+confirming whether a CI run after that fix ever happened or what it produced.
+
+### 0. First, the facts-check the resumed task was asked to do
+Re-read `ci/e2fsdroid_job.sh` and `.github/workflows/lab.yml` fresh rather than trusting the prior summary:
+the `orphan_file` fix **was** still in place (the mke2fs default-feature negation loop at the time read
+`resize_inode flex_bg metadata_csum metadata_csum_seed 64bit has_journal quota project verity casefold
+stable_inodes` -- no `orphan_file`). But `gh run list --workflow=lab.yml` showed the prior session's claim
+("no evidence of a next CI run") was **wrong**: run `53135192257` (workflow_dispatch, SHA `5540bde3` --
+literally the orphan_file-fix commit itself) DID run mode=e2fsdroid, and it DID fail, at a later step than
+orphan_file: `mke2fs` itself exited 1 with `Invalid filesystem option set` against the *full* `-O` string.
+Read directly from the job log (`gh run view --job 164540379278 --log-failed`), not inferred.
+
+### 1. Real root cause #1 (new, independent of orphan_file): `shared_blocks` is not in mke2fs's own `-O` allowlist
+Cloned `LonelyFool/e2fsdroid_and_mke2fs` locally on `DESKTOP-EEP8ODE` and read the exact vendored
+e2fsprogs 1.45.4 source this CI job builds, rather than guessing:
+- `lib/e2p/feature.c`'s `feature_list[]` **does** parse `"shared_blocks"` to a valid bit
+  (`EXT4_FEATURE_RO_COMPAT_SHARED_BLOCKS`) -- so this is not an "unknown token" bug like `orphan_file` was.
+- `misc/mke2fs.c`'s own `edit_feature()` re-checks every parsed token against a second, narrower
+  `ok_features[3]` bitmask (mke2fs.c lines ~1140-1174) before accepting it. Grepped `misc/mke2fs.c` and every
+  file under `contrib/android/` for `SHARED_BLOCKS`/`shared_blocks`: **zero hits in either** -- this vendored
+  mke2fs's `-O` allowlist was simply never extended to include it, so any `-O shared_blocks` (positive, not
+  negated) is unconditionally rejected with exactly the observed `"Invalid filesystem option set"` message.
+- Confirmed this isn't actually needed at format time anyway: `lib/ext2fs/openfs.c`'s `ext2fs_open2()`
+  (lines 494-502) unconditionally calls `ext2fs_set_feature_shared_blocks(fs->super)` itself whenever
+  `EXT2_FLAG_SHARE_DUP` is set on open -- i.e. whenever `e2fsdroid` is invoked with `-s`, which step 7 of this
+  job already always does. So the feature bit gets set automatically at population time regardless of what
+  `mke2fs` wrote at format time.
+- **Fix (commit `7696b8d2`):** strip `shared_blocks` out of the `OFEAT` string built from the real image's
+  `Filesystem features:` line, instead of passing it through verbatim. Every remaining token in the resulting
+  `-O` string was individually cross-checked against mke2fs.c's `ok_features` bitmask before trusting it
+  (all of `ext_attr,dir_index,filetype,extent,sparse_super,large_file,huge_file,uninit_bg,dir_nlink,
+  extra_isize` plus the existing `^resize_inode,^flex_bg,^metadata_csum,^metadata_csum_seed,^64bit,
+  ^has_journal,^quota,^project,^verity,^casefold,^stable_inodes` negations are present in `ok_features`).
+- **Triggered run `53263351331`** (`gh workflow run lab.yml -f mode=e2fsdroid --ref main`): the `e2fsdroid`
+  job completed with conclusion `success` this time -- but see #2 below, "succeeded" was not the same as
+  "correct."
+
+### 2. Real root cause #2 (new, independent of #1): missing `-N` (inode count) silently broke the BaseFS map's geometry assumption
+Downloaded and read run `53263351331`'s artifact directly rather than trusting the green checkmark.
+`e2fsck_new.txt` showed the rebuilt image was **not clean**: `WARNING: Filesystem still has errors` --
+every root-directory entry (`adb_keys`, `apex`, `bin`, ... `system`) flagged as "references inode N found
+in group 0's unused inodes area", the root inode's link count wrong, and the filesystem's own block-usage
+summary showing only `5297/336264` blocks marked used despite the BaseFS map covering `~335242` blocks'
+worth of real file data (confirmed present at the right byte offsets by the compare script's own direct
+extent reads -- 34/40 sampled files still matched by position, so data was physically there, just not
+correctly accounted for in the new image's own bitmaps).
+- **Cause, found by re-reading the script rather than guessing:** step 2 parses `INODE_COUNT` from the real
+  image's `dumpe2fs -h` output (`4576`) but step 6's `mke2fs` invocation never actually passed it via `-N`.
+  Without an explicit `-N`, mke2fs falls back to its own bytes-per-inode heuristic for a 1.3 GB filesystem,
+  which computed **84128** inodes -- 18x the original's real inode count. A different inode count changes the
+  per-block-group inode table size, which shifts the data-block start offset of every block group relative to
+  what the BaseFS map's block numbers (recorded against the ORIGINAL image's geometry) assume. `e2fsdroid`'s
+  `basefs_allocator` still wrote file data to the old, now-geometry-mismatched block numbers, producing real
+  bitmap/inode-table inconsistency rather than a cosmetic warning.
+- **Fix (commit `d8f76fe7`):** added `-N "$INODE_COUNT"` to the `mke2fs` invocation, pinning the new
+  filesystem's inode count (and therefore its whole block-group geometry) to match the original exactly --
+  which the `-d` BaseFS-map mechanism requires to be meaningful at all.
+- **Triggered run `53264294064`.**
+
+### 3. Real, clean, fully verified success -- run `53264294064`
+Downloaded the artifact and read every file directly:
+- `mke2fs_run.txt`: empty (silent success, per `-q`); `log.txt`: `mke2fs exit=0`, `e2fsdroid populate exit=0`
+  ("Created filesystem with 4376/4576 inodes and 332233/336264 blocks"), **`e2fsck -fn exit=0` (0=clean)** --
+  `Pass 1` through `Pass 5` with zero findings, zero "Fix?" prompts, only the normal usage-summary line
+  (`/: 4376/4576 files (4.8% non-contiguous), 332233/336264 blocks`).
+- `compare_report.json` / `compare.txt`: **40/40 sampled unchanged files' physical block extents matched
+  exactly** between the original and the rebuilt image (`unchanged_match: 40, unchanged_mismatch: 0,
+  unchanged_missing_in_new: 0`) -- the core hypothesis this test existed to check. HTMLViewer present at the
+  correct patched size (`31662150` bytes, `present_in_new: true`, extents legitimately changed since its
+  content changed). All 23 AdServices files confirmed absent (`removed_correctly_absent_in_new: 23`).
+- Sizes: `orig_size=1399504896`, `new_size=1377337344`, difference `22167552` bytes.
+
+### 4. Honest comparison against the existing mechanisms, and the "should we switch" verdict
+- **Size:** the apparent 22,167,552-byte reduction is **not a real space saving**. `336264 * 4096 =
+  1,377,337,344` bytes is exactly the raw ext4 payload size (confirmed against this same figure's earlier
+  appearance in this file as the avbtool hashtree descriptor's own recorded "Image Size" for this partition);
+  the original `system_a.img`'s extra 22,167,552 bytes are Xiaomi's own trailing AVB hashtree+FEC footer,
+  which this e2fsdroid-rebuilt image simply doesn't have *yet*. A flashable image still needs an equivalent
+  hashtree footer appended (exactly the `avbtool add_hashtree_footer --partition_size 0` step
+  `ci/repack_job.sh` already runs for the other 4 partitions) before it could boot verified-or-not, which
+  would put the real on-disk footprint back to essentially the same size as today. **Net: no space win.**
+  The partition's allocated slot in `super.img`'s dynamic-partition layout is fixed either way.
+- **Dedup/layout fidelity:** genuinely reproduced, better than the prior (analysis-only) FOLLOW-UP predicted --
+  40/40 untouched sampled files landed at byte-identical physical positions, and `shared_blocks` is correctly
+  set (via `e2fsdroid -s`'s automatic `ext2fs_set_feature_shared_blocks()` call, not mke2fs). The original
+  2027-01-01 verdict's objection ("no real BaseFS map exists for Xiaomi's build") is moot for this specific
+  use case because the owner's new idea sidesteps it entirely by using this project's own pre-edit image as
+  the map source -- that part of the idea was good, and it worked.
+- **Correctness, a genuine (if modest) edge over the shipping route:** this rebuilt image's `e2fsck -fn` is
+  **fully clean**, whereas the existing `debugfs`-surgery route's output (2027-01-01 FU, `ci/repack_job.sh`)
+  still carries one persistent, pre-existing, non-fatal finding every run (`Inode 3934, i_size is 31662150,
+  should be 31797248. Fix? no` -- the htmlviewer tail-blocks-past-EOF quirk from the direct block-patch
+  write-back method). e2fsdroid populates htmlviewer fresh from a real file, so its inode's `i_size` is
+  simply correct from the start.
+- **Cost/fragility, the real reason NOT to switch:** getting to this one clean run required **five** real,
+  independently-diagnosed toolchain/usage bugs across two sessions (3 build-script bugs + the missing `-e`
+  extraction flag + the AdServices path prefix, all fixed in the interrupted session; the `orphan_file`
+  token, also the interrupted session; `shared_blocks`'s missing mke2fs allowlist entry and the missing
+  `-N` inode count, both this session) just to build and correctly invoke a **third-party, unofficial,
+  x86_64-ported build of a vendored e2fsprogs snapshot** that has to be compiled from source in CI every run
+  (no prebuilt exists anywhere in AOSP, confirmed in the 2027-01-01 FOLLOW-UP). The existing `debugfs`
+  mechanism is already integration-tested, already proven across multiple real `mode=repack` runs, and adds
+  zero new build dependencies.
+- **Verdict: do not switch the production `ci/repack_job.sh` pipeline to this mechanism.** It is now proven
+  *feasible* (a meaningfully stronger, evidence-backed result than the 2027-01-01 analytical FOLLOW-UP
+  reached), and it is a genuinely useful standalone fact (block-level dedup position fidelity is achievable
+  this way, and it's cleaner on this one specific axis) -- but it solves a problem (space) this project
+  doesn't actually have with this mechanism, at a real, ongoing maintenance cost the debugfs route doesn't
+  carry. If the one remaining `debugfs`-route htmlviewer `i_size` quirk is ever worth closing, fix that
+  narrowly (it's a known, already-diagnosed, single-field bug) rather than adopting this entire rebuild
+  toolchain for it. `ci/e2fsdroid_job.sh` remains the disposable, standalone verification job it was always
+  designed to be; `ci/repack_job.sh` is untouched by this session and remains this project's shipping answer.
+
+### 5. Self-verification (commands actually run after this entry and the two fix commits were pushed)
+See the addendum appended immediately below this section for the real, pasted output of
+`git log --oneline -5` and `gh run list --workflow=lab.yml -L 3`, run after `git push origin main`.

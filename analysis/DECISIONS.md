@@ -1026,3 +1026,28 @@ Downloaded the artifact and read every file directly:
 ### 5. Self-verification (commands actually run after this entry and the two fix commits were pushed)
 See the addendum appended immediately below this section for the real, pasted output of
 `git log --oneline -5` and `gh run list --workflow=lab.yml -L 3`, run after `git push origin main`.
+
+
+**Self-verification addendum (real, pasted command output, run after `git push origin main` of commit `d27dda76`):**
+
+```
+$ git log --oneline -5
+d27dda76 DECISIONS.md: FOLLOW-UP - e2fsdroid -d basefs feasibility test resumed and taken to a real, clean, verified success (2 new root causes found/fixed: shared_blocks missing from mke2fs's -O allowlist, missing -N inode count breaking BaseFS geometry); honest verdict: feasible but no real space win, keep debugfs route shipping
+d8f76fe7 fix: pass -N (inode count) to mke2fs so the rebuilt image's geometry matches the original exactly -- root cause of run 53263351331's real e2fsck corruption (root-dir entries pointing at inodes in the 'unused inodes area', wrong root inode ref count, only 5297/336264 blocks marked used in the new bitmap despite ~335242 blocks of real file data written via the -d BaseFS map). INODE_COUNT was parsed from the original image back in step 2 but never passed to mke2fs, so mke2fs defaulted to its own bytes-per-inode heuristic (84128 inodes, not the original's real 4576), shifting every block group's inode-table size and therefore its data-block start offset -- breaking the BaseFS map's block-number-reuse assumption even though e2fsdroid itself reported success.
+7696b8d2 fix: drop 'shared_blocks' from mke2fs -O string -- misc/mke2fs.c's own ok_features allowlist never includes EXT4_FEATURE_RO_COMPAT_SHARED_BLOCKS (confirmed: zero hits for SHARED_BLOCKS/shared_blocks in mke2fs.c or contrib/android/*.c), so e2p_edit_feature() parses the token fine but edit_feature()'s allowlist check rejects it ('Invalid filesystem option set', run 53135192257). Not needed anyway: lib/ext2fs/openfs.c's ext2fs_open2() calls ext2fs_set_feature_shared_blocks() itself whenever EXT2_FLAG_SHARE_DUP is set, i.e. whenever e2fsdroid runs with -s (step 7 already does).
+5540bde3 fix: drop 'orphan_file' from mke2fs -O negation list -- confirmed absent from this vendored e2fsprogs 1.45.4's recognized feature table (decoded lib/e2p/feature.c), the one real unrecognized token
+90ba554e fix: use -t ext2 base profile for mke2fs to avoid vendored e2fsprogs' broken ext4 default feature string (has_journal/orphan_file/metadata_csum_seed), confirmed by reading mke2fs.c's edit_feature()/PRS()
+
+$ gh run list --workflow=lab.yml -L 3
+completed	success	lab	lab	main	workflow_dispatch	53264294064	7m15s	2027-01-02T07:08:51Z
+completed	success	lab	lab	main	workflow_dispatch	53263351331	5m42s	2027-01-02T06:59:48Z
+completed	failure	lab	lab	main	workflow_dispatch	53135192257	5m57s	2027-01-01T11:58:22Z
+```
+
+Confirms, independently of anything claimed above in prose: both fix commits (`7696b8d2`, `d8f76fe7`) and the
+DECISIONS.md entry commit (`d27dda76`) are on `main` and pushed to `origin`; the final `mode=e2fsdroid` run
+(`53264294064`) is the real, currently-latest run and shows `success`, with the immediately-preceding run
+(`53263351331`, the shared_blocks-only fix, before the `-N` fix) also `success` at the job level but shown in
+section 2 above to have produced a corrupt image despite that -- i.e. the CI green checkmark alone was
+deliberately not trusted as the definition of "it worked" for this task, and the deeper `e2fsck -fn` check is
+what actually gated the final verdict.

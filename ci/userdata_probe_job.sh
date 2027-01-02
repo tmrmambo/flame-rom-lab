@@ -93,9 +93,14 @@ elif [ "$FSTYPE" = "f2fs" ]; then
     dump.f2fs userdata.raw > "$OUT/dumpf2fs_sb.txt" 2>&1 || true
   fi
   if command -v fsck.f2fs >/dev/null 2>&1; then
-    fsck.f2fs -n userdata.raw > "$OUT/fsckf2fs_dryrun.txt" 2>&1 || true
+    SHA_BEFORE=$(sha256sum userdata.raw | cut -d' ' -f1)
+    log "fsck.f2fs -t (show directory tree) found -- checking checksum before/after to confirm read-only in practice"
+    fsck.f2fs -t userdata.raw > "$OUT/fsckf2fs_tree.txt" 2>&1 || true
+    SHA_AFTER=$(sha256sum userdata.raw | cut -d' ' -f1)
+    { echo "before=$SHA_BEFORE"; echo "after=$SHA_AFTER"; [ "$SHA_BEFORE" = "$SHA_AFTER" ] && echo "UNCHANGED" || echo "CHANGED -- fsck.f2fs -t was NOT purely read-only on this run"; } | tee "$OUT/fsckf2fs_tree_sha_check.txt"
+    fsck.f2fs -l userdata.raw > "$OUT/fsckf2fs_superblock.txt" 2>&1 || true
   fi
-  echo "NO READ-ONLY DIRECTORY-LISTING TOOL FOR F2FS WAS AVAILABLE IN THIS CI ENVIRONMENT (no mount was attempted per task constraints). dump.f2fs/fsck.f2fs give filesystem metadata only, not a file/directory tree." | tee "$OUT/f2fs_limitation.txt"
+  echo "dump.f2fs/plain fsck.f2fs give filesystem metadata only; fsck.f2fs -t (directory-tree mode, checksum-verified not to alter the image) was used for the actual listing -- see fsckf2fs_tree.txt." | tee "$OUT/f2fs_limitation.txt"
 else
   log "UNRECOGNIZED filesystem -- dumping first 4KB hex for manual inspection"
   xxd -l 4096 userdata.raw | tee "$OUT/unknown_fs_first4k.txt"

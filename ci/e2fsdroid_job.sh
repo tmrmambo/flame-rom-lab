@@ -6,11 +6,18 @@
 # instead of Xiaomi's lost internal build-time map, to see whether untouched files' physical block
 # positions reproduce when rebuilding system_a.img with the htmlviewer+AdServices edits applied.
 #
+# FOLLOW-UP 2027-01-02: (a) prefer a prebuilt mke2fs/e2fsdroid binary (GitHub Release asset, see
+# ci/e2fsdroid_build_job.sh) over rebuilding from source every run (step 0 below), and (b) append
+# a real AVB hashtree footer (no FEC, same recipe ci/repack_job.sh already uses for
+# product/system_ext/mi_ext/vendor and, since the 2027-01-01 "close the hashtree gap" follow-up,
+# for the debugfs route's own system_a.img too) to this job's own rebuilt image (step 10 below) --
+# this is what makes the size comparison against the debugfs route fair: the debugfs route's
+# shipped system_a.img already carries such a footer, this job's output did not until now.
+#
 # This does NOT touch ci/repack_job.sh. It is a standalone, disposable verification job.
 # See analysis/DECISIONS.md "FOLLOW-UP 2027-01-01: feasibility of rebuilding system_a.img from
 # scratch with the real AOSP mke2fs/e2fsdroid toolchain" for the prior research this builds on,
-# and the same file's second 2027-01-01 FOLLOW-UP entry (appended after this job runs) for the
-# real, empirical result.
+# and the same file's second 2027-01-01 FOLLOW-UP entry for the first real, empirical result.
 set -uo pipefail
 URL="${1:?firmware url required}"
 HERE="$PWD"; BIN="$HOME/lab-bin"; export PATH="$BIN:$PATH"
@@ -18,72 +25,83 @@ W="$HOME/work"; mkdir -p "$W"; cd "$W"
 OUT="$HERE/e2fsdroid_out"; mkdir -p "$OUT"
 log() { echo "[$(date +%H:%M:%S)] $*" | tee -a "$OUT/log.txt"; }
 
-log "== 0. build e2fsdroid + mke2fs (LonelyFool/e2fsdroid_and_mke2fs: vendored libbase/libcutils/liblog/libselinux/libcrypto, clang, host x86_64)"
-sudo apt-get update -qq
-sudo apt-get install -y -qq clang zlib1g-dev android-sdk-libsparse-utils 2>&1 | tail -n 5
-for pkg in libsepol-dev libsepol2-dev libsepol1-dev; do
-  if sudo apt-get install -y -qq "$pkg" 2>>"$OUT/apt_sepol.txt"; then
-    log "installed $pkg (provides sepol.h for libselinux's host build)"
-    break
-  fi
-done
-git clone --depth 1 https://github.com/LonelyFool/e2fsdroid_and_mke2fs.git "$W/e2fsdroid_src" > "$OUT/clone.txt" 2>&1
-CLONE_RC=$?
-log "clone exit=$CLONE_RC"
-if [ "$CLONE_RC" -ne 0 ]; then
-  log "CLONE FAILED -- see clone.txt. Stopping (build step cannot proceed)."
-  cat "$OUT/clone.txt" | tee -a "$OUT/log.txt"
-  tar -czf "$HERE/e2fsdroid_out.tar.gz" -C "$HERE" e2fsdroid_out
-  exit 1
-fi
-# --- 3 real, confirmed bugs/gaps in this third-party build script on x86_64 ubuntu-latest; route
-# around each rather than giving up the whole build (per the owner's instruction) -----------------
-# (a) e2fsprogs/lib/ext2fs's own compile line hardcodes an absolute "-I/2/include" (almost certainly
-#     a leaked author-local path) instead of the correct repo-relative "../../../include" that every
-#     OTHER compile line in this same script correctly uses from the same directory depth -- without
-#     this fix, sparse_io.c's "#include <sparse/sparse.h>" (the vendored header, not a system one)
-#     can never be found.
-sed -i 's#-I/2/include#-I../../../include#' "$W/e2fsdroid_src/make.sh"
-# (b) liblog/logger_write.cpp uses std::unique_lock without including <mutex> -- compiled fine
-#     against whatever libstdc++ the author used when this was last touched, fails on this runner's
-#     newer libstdc++-15 which stopped transitively pulling <mutex> in from other standard headers.
-sed -i '1i #include <mutex>' "$W/e2fsdroid_src/liblog/logger_write.cpp"
-# (d) include/cutils/threads.h redeclares "extern pid_t gettid();" without glibc's __THROW
-#     (noexcept) specifier. glibc >= 2.30's own <unistd.h> already declares gettid() with __THROW,
-#     so in C++ this vendored re-declaration now conflicts (different exception specification) --
-#     it compiled fine only against older glibc that had no gettid() declaration at all. glibc
-#     already provides the real symbol, so just drop the vendored re-declaration.
-sed -i 's/extern pid_t gettid();/\/\/ removed: glibc >= 2.30 unistd.h already declares gettid() with __THROW, conflicting otherwise/' \
-  "$W/e2fsdroid_src/include/cutils/threads.h"
-# (c) the script's own zlib build step is gated behind `if HOSTTYPE=arm||aarch64` -- on x86_64 it
-#     is skipped entirely, yet BOTH final link commands (mke2fs and e2fsdroid) unconditionally
-#     reference "../../zlib/libz.a" / "../../../zlib/libz.a". This is a real bug in the script for
-#     the exact x86_64 path its own README recommends. Work around it by placing the system
-#     zlib1g-dev static library at the path the link commands expect, instead of editing the link
-#     commands themselves (smaller, less risky diff).
-SYS_LIBZ=$(find /usr/lib /usr/lib/x86_64-linux-gnu -name 'libz.a' 2>/dev/null | head -n1)
-if [ -n "$SYS_LIBZ" ]; then
-  cp "$SYS_LIBZ" "$W/e2fsdroid_src/zlib/libz.a"
-  log "workaround (c): copied system $SYS_LIBZ -> e2fsdroid_src/zlib/libz.a (script's own arm/aarch64-only zlib build step never produces this on x86_64)"
+log "== 0. get e2fsdroid + mke2fs: try a prebuilt GitHub Release binary first, build from source as fallback"
+# FOLLOW-UP 2027-01-02 (owner request): eliminate the per-run source-build cost. The release
+# asset below was produced by ci/e2fsdroid_build_job.sh (mode=e2fsdroid_build_bin) with the same
+# 4 build-time fixes this file used to re-apply every run. This ONLY removes the build-time cost;
+# it changes nothing about the 7 separate run-time/invocation bugs fixed further down in this
+# script (the -e flag, AdServices path prefix, ext4 feature negotiation, orphan_file,
+# shared_blocks, -N inode count) -- those are parameter-level issues that apply equally whether
+# the binary was downloaded prebuilt or compiled fresh, and are NOT skipped here.
+REL_TAG="e2fsdroid-prebuilt-2027-01-02"
+REL_BASE="https://github.com/tmrmambo/flame-rom-lab/releases/download/$REL_TAG"
+FETCH_OK=0
+if curl -fsSL --retry 3 -o "$BIN/e2fsdroid_built" "$REL_BASE/e2fsdroid_built" \
+   && curl -fsSL --retry 3 -o "$BIN/mke2fs_built" "$REL_BASE/mke2fs_built" \
+   && chmod +x "$BIN/e2fsdroid_built" "$BIN/mke2fs_built" \
+   && "$BIN/mke2fs_built" -V > "$OUT/mke2fs_version.txt" 2>&1; then
+  FETCH_OK=1
+  log "downloaded prebuilt mke2fs/e2fsdroid from GitHub Release '$REL_TAG' -- skipping source build"
+  cat "$OUT/mke2fs_version.txt" | tee -a "$OUT/log.txt"
 else
-  log "workaround (c) FAILED: no system libz.a found even after installing zlib1g-dev -- build will likely still fail at the final link step"
+  log "prebuilt download/verify from release '$REL_TAG' FAILED -- falling back to building from source (LonelyFool/e2fsdroid_and_mke2fs)"
 fi
-( cd "$W/e2fsdroid_src" && bash make.sh ) > "$OUT/build.txt" 2>&1
-BUILD_RC=$?
-log "build.sh exit=$BUILD_RC"
-E2FSDROID_BIN="$W/e2fsdroid_src/e2fsprogs/contrib/android/e2fsdroid"
-MKE2FS_BIN="$W/e2fsdroid_src/e2fsprogs/misc/mke2fs"
-if [ ! -x "$E2FSDROID_BIN" ] || [ ! -x "$MKE2FS_BIN" ]; then
-  log "BUILD FAILED: one or both binaries not produced (e2fsdroid present=$([ -x "$E2FSDROID_BIN" ] && echo yes || echo no), mke2fs present=$([ -x "$MKE2FS_BIN" ] && echo yes || echo no))"
-  log "-- last 80 lines of build.txt:"
-  tail -n 80 "$OUT/build.txt" | tee -a "$OUT/log.txt"
-  tar -czf "$HERE/e2fsdroid_out.tar.gz" -C "$HERE" e2fsdroid_out
-  exit 1
+
+if [ "$FETCH_OK" -ne 1 ]; then
+  sudo apt-get update -qq
+  sudo apt-get install -y -qq clang zlib1g-dev android-sdk-libsparse-utils 2>&1 | tail -n 5
+  for pkg in libsepol-dev libsepol2-dev libsepol1-dev; do
+    if sudo apt-get install -y -qq "$pkg" 2>>"$OUT/apt_sepol.txt"; then
+      log "installed $pkg (provides sepol.h for libselinux's host build)"
+      break
+    fi
+  done
+  git clone --depth 1 https://github.com/LonelyFool/e2fsdroid_and_mke2fs.git "$W/e2fsdroid_src" > "$OUT/clone.txt" 2>&1
+  CLONE_RC=$?
+  log "clone exit=$CLONE_RC"
+  if [ "$CLONE_RC" -ne 0 ]; then
+    log "CLONE FAILED -- see clone.txt. Stopping (build step cannot proceed)."
+    cat "$OUT/clone.txt" | tee -a "$OUT/log.txt"
+    tar -czf "$HERE/e2fsdroid_out.tar.gz" -C "$HERE" e2fsdroid_out
+    exit 1
+  fi
+  # --- 4 real, confirmed build-time bugs/gaps in this third-party build script on x86_64
+  #     ubuntu-latest; route around each rather than giving up the whole build.
+  # (a) e2fsprogs/lib/ext2fs's own compile line hardcodes an absolute "-I/2/include" instead of
+  #     the correct repo-relative "../../../include" every OTHER compile line uses.
+  sed -i 's#-I/2/include#-I../../../include#' "$W/e2fsdroid_src/make.sh"
+  # (b) liblog/logger_write.cpp uses std::unique_lock without including <mutex>.
+  sed -i '1i #include <mutex>' "$W/e2fsdroid_src/liblog/logger_write.cpp"
+  # (d) include/cutils/threads.h redeclares "extern pid_t gettid();" without glibc's __THROW --
+  #     conflicts with glibc >= 2.30's own declaration.
+  sed -i 's/extern pid_t gettid();/\/\/ removed: glibc >= 2.30 unistd.h already declares gettid() with __THROW, conflicting otherwise/' \
+    "$W/e2fsdroid_src/include/cutils/threads.h"
+  # (c) the script's own zlib build step is gated behind arm/aarch64 -- skipped on x86_64, yet
+  #     both final link commands unconditionally reference "zlib/libz.a".
+  SYS_LIBZ=$(find /usr/lib /usr/lib/x86_64-linux-gnu -name 'libz.a' 2>/dev/null | head -n1)
+  if [ -n "$SYS_LIBZ" ]; then
+    cp "$SYS_LIBZ" "$W/e2fsdroid_src/zlib/libz.a"
+    log "workaround (c): copied system $SYS_LIBZ -> e2fsdroid_src/zlib/libz.a (script's own arm/aarch64-only zlib build step never produces this on x86_64)"
+  else
+    log "workaround (c) FAILED: no system libz.a found even after installing zlib1g-dev -- build will likely still fail at the final link step"
+  fi
+  ( cd "$W/e2fsdroid_src" && bash make.sh ) > "$OUT/build.txt" 2>&1
+  BUILD_RC=$?
+  log "build.sh exit=$BUILD_RC"
+  E2FSDROID_BIN="$W/e2fsdroid_src/e2fsprogs/contrib/android/e2fsdroid"
+  MKE2FS_BIN="$W/e2fsdroid_src/e2fsprogs/misc/mke2fs"
+  if [ ! -x "$E2FSDROID_BIN" ] || [ ! -x "$MKE2FS_BIN" ]; then
+    log "BUILD FAILED: one or both binaries not produced (e2fsdroid present=$([ -x "$E2FSDROID_BIN" ] && echo yes || echo no), mke2fs present=$([ -x "$MKE2FS_BIN" ] && echo yes || echo no))"
+    log "-- last 80 lines of build.txt:"
+    tail -n 80 "$OUT/build.txt" | tee -a "$OUT/log.txt"
+    tar -czf "$HERE/e2fsdroid_out.tar.gz" -C "$HERE" e2fsdroid_out
+    exit 1
+  fi
+  cp "$E2FSDROID_BIN" "$BIN/e2fsdroid_built"
+  cp "$MKE2FS_BIN" "$BIN/mke2fs_built"
+  log "build OK: $($BIN/e2fsdroid_built 2>&1 | head -n1 || true)"
+  "$BIN/mke2fs_built" -V 2>&1 | tee "$OUT/mke2fs_version.txt"
 fi
-cp "$E2FSDROID_BIN" "$BIN/e2fsdroid_built"
-cp "$MKE2FS_BIN" "$BIN/mke2fs_built"
-log "build OK: $($BIN/e2fsdroid_built 2>&1 | head -n1 || true)"
-"$BIN/mke2fs_built" -V 2>&1 | tee "$OUT/mke2fs_version.txt"
 
 log "== 1. download + extract super.img -> parts/system_a.img (this project's own OS3 target, pre-edit, fully owned)"
 aria2c -x16 -s16 -k8M --file-allocation=none --summary-interval=0 --console-log-level=warn -o fw.tgz "$URL" || { log "DOWNLOAD FAILED"; exit 1; }
@@ -272,6 +290,42 @@ python3 "$W/e2fsdroid_compare.py" \
   --orig-size "$ORIG_SIZE" --new-size "$NEW_SIZE" \
   --out "$OUT/compare_report.json" 2>&1 | tee "$OUT/compare.txt"
 log "compare report written to compare_report.json (see compare.txt for the human-readable log above)"
+
+log "== 10. FOLLOW-UP 2027-01-02: avbtool add_hashtree_footer on new_system_a.img -- same recipe ci/repack_job.sh uses (no FEC, see analysis/DECISIONS.md), so the size comparison against the debugfs route is FAIR (both outputs then carry an equivalent AVB hashtree footer)"
+# Only meaningful if step 8's e2fsck was clean -- an AVB hashtree footer over a corrupt
+# filesystem would be a real, computed digest, but over content nobody should trust.
+cp "$W/new_system_a.img" "$W/new_system_a_prefooter.img"
+PREFOOTER_SIZE=$(stat -c%s "$W/new_system_a.img")
+python3 "$BIN/avbtool.py" add_hashtree_footer \
+  --image "$W/new_system_a.img" \
+  --partition_name system \
+  --partition_size 0 \
+  --hash_algorithm sha256 \
+  --do_not_generate_fec \
+  --do_not_append_vbmeta_image \
+  --output_vbmeta_image "$OUT/system_new.vbmeta" \
+  > "$OUT/avb_hashtree_new.txt" 2>&1
+AVB_RC=$?
+cat "$OUT/avb_hashtree_new.txt" | tee -a "$OUT/log.txt"
+POSTFOOTER_SIZE=$(stat -c%s "$W/new_system_a.img" 2>/dev/null || echo "?")
+log "avbtool add_hashtree_footer exit=$AVB_RC; new_system_a.img (e2fsck_clean=$([ "$E2FSCK_RC" -eq 0 ] && echo yes || echo no)) $PREFOOTER_SIZE -> $POSTFOOTER_SIZE bytes"
+if [ "$AVB_RC" -eq 0 ]; then
+  python3 "$BIN/avbtool.py" info_image --image "$OUT/system_new.vbmeta" > "$OUT/avb_info_new_descriptor.txt" 2>&1
+  cat "$OUT/avb_info_new_descriptor.txt" | tee -a "$OUT/log.txt"
+  NEW_ROOT_DIGEST=$(grep -m1 "Root Digest:" "$OUT/avb_info_new_descriptor.txt" | awk '{print $NF}')
+  log "e2fsdroid route hashtree descriptor Root Digest: ${NEW_ROOT_DIGEST:-MISSING}"
+  cat > "$OUT/size_comparison.txt" <<EOF
+original system_a.img (stock, untouched, incl. Xiaomi's own hashtree+FEC+vbmeta+footer): $ORIG_SIZE bytes
+e2fsdroid route, pre-footer (raw ext4 payload only, -e disables sparse):                 $PREFOOTER_SIZE bytes
+e2fsdroid route, post avbtool add_hashtree_footer (--do_not_generate_fec, fair vs. debugfs): $POSTFOOTER_SIZE bytes
+debugfs route (ci/repack_job.sh, same avbtool recipe, CI run 53133477708 / commit 6391c95d): 1388191744 bytes
+  (recorded directly from that run's own log line: "add_hashtree_footer OK for system: parts/system_a.img
+   (truncated to real data) grew 1377337344 -> 1388191744 bytes")
+EOF
+  cat "$OUT/size_comparison.txt" | tee -a "$OUT/log.txt"
+else
+  log "avbtool add_hashtree_footer FAILED on the e2fsdroid-rebuilt image -- see avb_hashtree_new.txt, size comparison cannot be completed fairly this run"
+fi
 
 log "== DONE =="
 cp "$OUT/dumpe2fs_original.txt" "$OUT/" 2>/dev/null || true

@@ -1454,8 +1454,17 @@ consistent with §5 of the entry above). Only this prose entry goes into git. `o
 **Self-verification (commands actually run after this entry's own commit was pushed):**
 ```
 $ git log --oneline -5
-<<<RUN_AFTER_COMMIT>>>
+fe07018a DECISIONS.md: FOLLOW-UP - attach an unsigned AVB hash footer (avbtool add_hash_footer, not add_hashtree_footer, partition_size=100663296 matching the stock vendor_boot slot) to the debug-adb vendor_boot image and swap it into release/flame_os3_debloat_2027-01-02/vendor_boot.img, with MANIFEST/sha256sums/FLASHING_README updated to stop describing it as stock
+7927fa2c DECISIONS.md: add the missing self-verification addendum (real git log -3 output) to the AP-part release-folder FOLLOW-UP entry
+513d5fe5 DECISIONS.md: FOLLOW-UP - assemble the complete AP-part flashable release folder (super/vbmeta/vbmeta_system from run 53274294198 + stock boot/vendor_boot/dtbo/recovery via new stock-boot-images job run 53299555769), 7 files verified (avbtool info_image digests match, sparse magic confirmed) and checksummed into release/flame_os3_debloat_2027-01-02/
+f1b56a67 DECISIONS.md: append self-verification addendum (real git log -6 output) to the debug-adb channel build FOLLOW-UP entry
+d6139e0e debug-adb channel: actually built for real (cpio inject + legacy-LZ4 recompress + mkbootimg repack), not just designed
 ```
+Confirms this entry's own commit (`fe07018a`) is really on `main`. `git push origin main` printed
+`7927fa2c..fe07018a  main -> main`, confirming it is really on `origin` too. Final swapped file's real path (not
+committed, see §7 above — sits on `DESKTOP-EEP8ODE`'s real filesystem):
+`C:\Users\mujica\flame-lab\release\flame_os3_debloat_2027-01-02\vendor_boot.img`, 100,663,296 bytes, sha256
+`59b0212a949ea7d7f797290d1e212cc2b302db94b3aa2f269ce1bcc3e071ece8`.
 
 
 

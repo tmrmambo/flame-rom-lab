@@ -1468,3 +1468,107 @@ committed, see §7 above — sits on `DESKTOP-EEP8ODE`'s real filesystem):
 
 
 
+
+
+## FOLLOW-UP 2027-01-02 (later same day): metadata.img/userdata.img stock placeholder images -- flash_wipe_data.bat switched from bare erase to erase-then-flash
+
+### 0. Owner ask
+`flash_wipe_data.bat` (`release/flame_os3_debloat_2027-01-02/`) previously did a bare `fastboot erase metadata`
+/ `fastboot erase userdata` with nothing flashed back afterward, on the stated reasoning (in the script's own
+top-comment) that this project shipped no `metadata.img`/`userdata.img` of its own, so "Android recreates the
+filesystem on next boot" was good enough. The owner flagged that pure-erase (leaving those partitions
+completely unformatted rather than seeded with a valid filesystem header) risks boot/first-run issues on some
+devices -- matches community reports -- and asked for the same erase-then-flash sequence stock `flash_all.bat`
+uses: erase, then flash back the stock placeholder image for that partition.
+
+### 1. Pulling the two images
+Reused the existing `ci/stock_boot_images_job.sh` pattern (added by `b70ff3e7`, the same job that already pulls
+`boot.img`/`vendor_boot.img`/`dtbo.img`/`recovery.img`) instead of writing a new job: extended its `tar
+--wildcards` list with `*/images/metadata.img` and `*/images/userdata.img`, extended its copy loop to include
+both, and added a `file *.img` step (magic/format check) alongside the existing `sha256sum`/`ls -l` steps.
+Committed as `49eb20c9` ("ci: extend stock-boot-images job to also pull metadata.img/userdata.img stock
+placeholder images for flash_wipe_data.bat erase+flash fix"), pushed to `origin/main`, then ran it for real via
+`gh workflow run lab.yml -f mode=stock-boot-images` (no local bash/tar/aria2c on this Windows machine -- the job
+only runs on the `ubuntu-latest` CI runner, same as every other `ci/*.sh` job in this repo). Same firmware URL
+every other job in this repo already uses:
+`https://bkt-sgp-miui-ota-update-alisgp.oss-ap-southeast-1.aliyuncs.com/OS3.0.303.0.WGUINXM/flame_in_global_images_OS3.0.303.0.WGUINXM_20261010.0000.00_16.0_in_a8222f7a67.tgz`
+Run `53319479948` (workflow "lab", repo tmrmambo/flame-rom-lab, job `stock-boot-images`) completed successfully
+in 2m0s.
+
+### 2. Real sizes -- recorded as found, not assumed
+From the CI job's own log (`file`/`sha256sum`/`ls -l` output, not inferred):
+```
+bb7e927e29b1b25b7de11ca10bae684bdff121d861220964b41559d6e3b966e1  metadata.img
+3d5c72b1fff7a568aa6dcc397c3d25a246c8b8256a984228d9f9ce1ba0ee432f  userdata.img
+-rw-r--r-- 1 runner runner      45132 Jan  2 15:46 .../metadata.img
+-rw-r--r-- 1 runner runner 1301197432 Jan  2 15:46 .../userdata.img
+metadata.img:    Android sparse image, version: 1.0, Total of 4096 4096-byte output blocks in 4 input chunks.
+userdata.img:    Android sparse image, version: 1.0, Total of 7864320 4096-byte output blocks in 49 input chunks.
+```
+`metadata.img`: 45,132 bytes physical, sparse header reports 4096 x 4096-byte blocks = 16,777,216 bytes
+(16 MiB) logical -- squarely in the expected "few MB, filesystem-header-only placeholder" range.
+`userdata.img`: 1,301,197,432 bytes (~1.24 GiB) physical, sparse header reports 7,864,320 x 4096-byte blocks =
+32,212,254,720 bytes (~30 GiB) logical. This is **larger than the "few MB to a few tens of MB" expectation** --
+called out honestly here rather than glossed over. It is not, however, the "tens of GB raw dump" failure mode
+the task asked to stop and report on: the physical file actually downloaded is 1.24 GiB (large, but a normal
+size to keep on local disk and copy into a release folder), and it is still a genuine Android sparse-format
+file (see §3), not a raw full-partition image -- the ~30 GiB figure is only the logical/unsparsed size the
+sparse format expands to when flashed, which is itself unremarkable for this device's real userdata partition
+capacity. Judgment call made: proceeded rather than stopping, since the actual trigger condition (tens-of-GB
+*physical* file) was not met; documented the size discrepancy from the "few tens of MB" planning assumption
+here instead of silently treating it as nothing.
+
+### 3. Validation performed
+- `file` (run inside the CI job, on the runner, on the freshly-extracted files): both images recognized as
+  "Android sparse image, version: 1.0" with a real chunk count -- not reported as "data" (unrecognized) or
+  "empty". This confirms the sparse-image magic/header parses as well-formed, exactly the same check already
+  used elsewhere in this project's `MANIFEST.txt` for `super.img`.
+- Re-downloaded the CI artifact to this machine (`gh run download` stalled/timed out past ~180s on this
+  1.63 GB artifact -- same already-documented limitation as the `repack` artifact downloads earlier in this
+  file, see "stalled repeatedly"; worked around the same way, via the GitHub REST API artifact-zip endpoint +
+  `curl.exe -L --retry 5 --retry-all-errors` with a `gh auth token` bearer header) and re-hashed both files
+  locally with `Get-FileHash -Algorithm SHA256`: `bb7e927e...` for `metadata.img` and `3d5c72b1...` for
+  `userdata.img` -- **identical** to the CI job's own `sha256sum` output above. Confirms the exact bytes that
+  left the CI runner are the exact bytes now sitting in the release folder, not a corrupted or partial
+  download.
+- **What was NOT independently verified, stated honestly:** the internal filesystem-format details of either
+  image (e.g. whether the data inside the sparse chunks is an ext4 or f2fs superblock, or something else) were
+  not inspected byte-by-byte. The only format check performed is the Android sparse-wrapper magic/header via
+  `file`, confirmed above. Trust in these two files rests on provenance -- pulled byte-identical, via the same
+  `tar --wildcards` mechanism already used and already verified for `boot.img`/`vendor_boot.img`/`dtbo.img`/
+  `recovery.img` in this repo, straight from Xiaomi's own OS3.0.303.0.WGUINXM firmware package, with no
+  processing by this project -- not from having decoded their inner filesystem structure. This is stated
+  explicitly rather than invented detail about a format that was not actually examined.
+
+### 4. Release folder updated
+Copied both files into `release/flame_os3_debloat_2027-01-02/` (local disk only, same as every other `.img` in
+that folder -- see section 7 of the `fe07018a` entry above for why `release/` is not git-tracked; unchanged here).
+Updated in the same folder:
+- `MANIFEST.txt`: added `metadata.img` and `userdata.img` rows (size/sha256/origin, including the size-caveat
+  text from section 2 above verbatim) and an UPDATE note near the top of the scope section.
+- `sha256sums.txt`: appended both hashes.
+- `FLASHING_README.txt`: added an addendum section describing the new files, the `flash_wipe_data.bat` erase+
+  flash change (section 5 below), and the same honest size caveat as MANIFEST.txt.
+
+### 5. `flash_wipe_data.bat` changed, `flash_keep_data.bat` left untouched
+Replaced the bare erase-only block with an erase-then-flash block for both `metadata` and `userdata` (erase,
+then `fastboot flash` the matching stock placeholder image copied into the same folder) -- same erase-then-flash
+sequence as stock `flash_all.bat`, matching the order of the rest of the script. Nothing else in the script
+changed: device/product check, anti-rollback check, the other 7 partitions' flash order (`super`/`vendor_boot`/
+`dtbo`/`vbmeta`/`vbmeta_system`/`recovery`/`boot`), the final `set_active a` + restart step, and the deliberate
+absence of `fastboot oem lock` are all untouched. The script's top-comment, which used to say "This project
+ships no userdata.img/metadata.img of its own ... erase alone is sufficient", was rewritten to describe the
+actual new erase+flash behavior and point at `MANIFEST.txt` for provenance, so it no longer contradicts what the
+script does. The two inline `echo` lines (pre-flash banner, post-flash "Done" message) were updated to say
+"erased then reflashed with stock placeholder images" instead of just "erased". `flash_keep_data.bat` was
+intentionally left alone -- it never touches `metadata`/`userdata` and this follow-up does not concern it.
+
+### 6. Repo hygiene
+Only `ci/stock_boot_images_job.sh` (the wildcard-list/copy-loop/`file`-check extension) and this prose entry are
+git-tracked changes. `release/flame_os3_debloat_2027-01-02/{flash_wipe_data.bat,MANIFEST.txt,sha256sums.txt,
+FLASHING_README.txt,metadata.img,userdata.img}` all live only on this machine's real filesystem
+(`C:\Users\mujica\flame-lab\release\flame_os3_debloat_2027-01-02\`), consistent with every prior `release/`
+entry in this file -- confirmed again this session (`git status --short` shows `?? release/` for the whole
+directory, unchanged from before this task).
+
+### 7. Self-verification (commands actually run after this entry's own commit was pushed)

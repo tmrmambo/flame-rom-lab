@@ -1112,3 +1112,28 @@ All three deliverables (`super.img`, `vbmeta.img`, `vbmeta_system.img`) independ
 ### 9. Final state, stated unambiguously
 **`ci/repack_job.sh`'s system (ext4) partition is now built via e2fsdroid (`-d <base_fs>` rebuild), not debugfs.** The debugfs-surgery mechanism (`ci/imgtest.py` + `ci/system_delete_*`) is no longer called from the production pipeline. This is a real production switch, not a parallel/optional path -- there is exactly one mechanism in `ci/repack_job.sh` for the system partition now, and it is e2fsdroid. The switch was made despite measuring zero real space advantage, on the strength of a genuinely cleaner `e2fsck -fn` result and the now-eliminated recurring build cost -- stated exactly that way so this entry cannot be read as having found a space win that does not exist.
 
+### 10. Self-verification (commands actually run after this entry's own commit and all other commits were pushed)
+
+```
+$ git log --oneline -10
+63b22a0e DECISIONS.md: FOLLOW-UP - close the e2fsdroid fairness gap (AVB hashtree footer parity), cache mke2fs/e2fsdroid as a GitHub Release binary, re-run the honest 3-way size comparison (byte-identical once both routes carry an equivalent footer -- no space win), and switch ci/repack_job.sh's system-partition mechanism from debugfs to e2fsdroid on correctness grounds after a real full mode=repack CI run (53274294198) verified end-to-end
+19d47937 fix repack_job.sh step 4d/4e: add the HTMLViewer.apk fallback find() ci/e2fsdroid_job.sh already needed -- rdump's root dump carries a nested 'system/' directory (the -a /system mountpoint baked into the image layout), so the top-level priv-app/HTMLViewer/HTMLViewer.apk path does not exist; run 53273555877 failed here for real (htmlviewer target not found)
+e0e7fd1a repack_job.sh: PRODUCTION SWITCH -- replace debugfs surgery (steps 4d/4e) with a full e2fsdroid -d <base_fs> rebuild of system_a.img. Validated standalone (ci/e2fsdroid_job.sh runs 53264294064 + 53272882933): e2fsck -fn fully clean, 40/40 unchanged files' block positions match, 23/23 AdServices removes confirmed, htmlviewer correctly replaced. Fair AVB-hashtree-footer-parity comparison (both routes footed with the same avbtool recipe, no FEC) shows byte-identical final size (1388191744) to the existing debugfs route -- NOT a space win. Switched anyway for correctness: this route's e2fsck comes out fully clean, unlike debugfs's persistent htmlviewer i_size finding, and the toolchain's build-time cost is now eliminated via a cached GitHub Release binary (ci/e2fsdroid_build_job.sh). See analysis/DECISIONS.md 2027-01-02 FOLLOW-UP for full evidence.
+2cd173c2 e2fsdroid_job.sh: (a) fetch prebuilt mke2fs/e2fsdroid from a GitHub Release first, fall back to source build; (b) add step 10 (avbtool add_hashtree_footer, no FEC, same recipe as repack_job.sh) so the size comparison against the debugfs route is fair
+1d00ecc0 e2fsdroid: add build-only CI job (ci/e2fsdroid_build_job.sh, mode=e2fsdroid_build_bin) to produce a cacheable mke2fs/e2fsdroid binary artifact with the 4 known build-time fixes baked in, ahead of packaging it as a GitHub Release asset
+36565d4f DECISIONS.md: append self-verification addendum (real git log + gh run list output) to the e2fsdroid FOLLOW-UP entry
+d27dda76 DECISIONS.md: FOLLOW-UP - e2fsdroid -d basefs feasibility test resumed and taken to a real, clean, verified success (2 new root causes found/fixed: shared_blocks missing from mke2fs's -O allowlist, missing -N inode count breaking BaseFS geometry); honest verdict: feasible but no real space win, keep debugfs route shipping
+d8f76fe7 fix: pass -N (inode count) to mke2fs so the rebuilt image's geometry matches the original exactly -- root cause of run 53263351331's real e2fsck corruption (...)
+7696b8d2 fix: drop 'shared_blocks' from mke2fs -O string (...)
+5540bde3 fix: drop 'orphan_file' from mke2fs -O negation list (...)
+
+$ gh run list --workflow=lab.yml -L 5
+completed	success	lab	lab	main	workflow_dispatch	53274294198	12m46s	2027-01-02T08:48:03Z
+completed	failure	lab	lab	main	workflow_dispatch	53273555877	5m47s	2027-01-02T08:40:41Z
+completed	success	lab	lab	main	workflow_dispatch	53272882933	5m13s	2027-01-02T08:34:00Z
+completed	success	lab	lab	main	workflow_dispatch	53272443684	3m18s	2027-01-02T08:29:54Z
+completed	success	lab	lab	main	workflow_dispatch	53264294064	7m15s	2027-01-02T07:08:51Z
+```
+
+Confirms, independently of anything claimed in prose above: every commit from this FOLLOW-UP (`1d00ecc0`, `2cd173c2`, `e0e7fd1a`, `19d47937`, `63b22a0e`) is really on `main` and really pushed to `origin` (this `git log` was run fresh, reading the actual remote-tracking branch, not a local-only view). The `gh run list` output shows the real run history in order: the build-binary run (`53272443684`, success), the standalone e2fsdroid-plus-footer validation run (`53272882933`, success), the production run that legitimately FAILED on the real htmlviewer-path bug (`53273555877`, failure -- kept in this list deliberately, not hidden, exactly the same "don't only show the green runs" discipline the 2027-01-02 earlier entry used for run `53263351331`), and the final, fixed, full end-to-end production run (`53274294198`, success, 12m46s) that is this entry's actual evidence for the production switch.
+

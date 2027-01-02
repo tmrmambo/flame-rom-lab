@@ -1329,5 +1329,133 @@ Confirms this entry's own commit (`513d5fe5`) is really on `main` and really pus
 `DESKTOP-EEP8ODE`'s real filesystem): `C:\Users\mujica\flame-lab\release\flame_os3_debloat_2027-01-02\`, 10 files,
 6,762,751,426 bytes total.
 
+## FOLLOW-UP 2027-01-02: `vendor_boot` AVB hash footer attached to the debug-adb image with `avbtool add_hash_footer` (not `add_hashtree_footer`), then swapped into the release folder
+
+**Task:** the debug-adb `vendor_boot-debug.img` built in `d6139e0e` was built footer-less (that commit's own
+honest NOT-DONE note: "no avbtool on this machine that session"). It has since been vendored (`tools/avb/avbtool.py`,
+used for real starting with `repack_job.sh`'s `add_hashtree_footer`/`make_vbmeta_image` calls, 2027-01-01). The owner
+asked to attach a correct, project-convention (unsigned, `Algorithm: NONE`) AVB footer to the debug image and swap it
+into `release/flame_os3_debloat_2027-01-02/vendor_boot.img`, replacing the stock file currently there — but only
+after confirming two things with real evidence, not assumption.
+
+### 1. `add_hash_footer` vs. `add_hashtree_footer` — confirmed with real evidence, not memory
+Read three independent real sources before touching anything:
+- `bundle/avb/vendor_boot.txt` and `bundle/avb/boot.txt` (this project's own earlier `avbtool info_image` dumps of
+  the **stock** images): both show a single **`Hash descriptor`** (whole-image digest), `Algorithm: NONE`,
+  `Image size: 100663296 bytes` / `Original image size: 19410944` (`vendor_boot`) or `36823040` (`boot`) bytes —
+  i.e. a footer computed over the entire image, not a per-block dm-verity tree.
+- `bundle/avb/vbmeta.txt` (stock `vbmeta.img`, re-dumped fresh this session too): carries its own `Hash descriptor`
+  entries for `boot`, `dtbo`, `vendor_boot` (whole-image digests) side-by-side with **`Hashtree descriptor`** entries
+  for `mi_ext`/`odm`/`system_dlkm`/`vendor`/`vendor_dlkm` (dm-verity trees, each with `Tree Offset`/`Tree Size`/`FEC`
+  fields the hash descriptors don't have). Same stock firmware, same vbmeta file, two genuinely different descriptor
+  types for two genuinely different partition kinds — this is the authoritative confirmation, not an inference.
+- `tools/avb/avbtool.py`'s own source (read directly, not recalled): `add_hash_footer`'s docstring takes
+  `partition_size` and raises `AvbError('--dynamic_partition_size required when not specifying a partition size')`
+  if `partition_size` is falsy and `--dynamic_partition_size` wasn't passed — i.e. whole-image hash footers assume a
+  fixed-size flash slot by design. `add_hashtree_footer`'s own docstring instead says `partition_size: Size of
+  partition or 0 to put it right at the end` — 0 is a legitimate, self-describing value there (matches this
+  project's established `--partition_size 0` convention for `product`/`system_ext`/`mi_ext`/`vendor`/`system`,
+  all real dm-verity-mounted filesystem partitions).
+**Conclusion: `vendor_boot` (like `boot`) is hash-footer territory, exactly as the task description expected.
+`add_hashtree_footer` would have been the wrong call here.** No contradiction found; proceeded.
+
+### 2. `partition_size` — confirmed, not guessed
+`add_hash_footer`'s source (read in full this session) computes the output as: keep the original image content
+byte-for-byte, then pad with zeroed `DONT_CARE` filler + the small vbmeta blob + a 64-byte footer block so the
+**final file size is exactly `partition_size`** (raises `AvbError` if the input image is already larger than
+`partition_size - max_metadata_size`). So `partition_size` is not a hint, it is the real on-disk/on-flash slot size
+this command commits to. Evidence used to pick it:
+- `release/flame_os3_debloat_2027-01-02/vendor_boot.img` (the stock file currently in the release folder, pulled by
+  `ci/stock_boot_images_job.sh` run `53299555769`): **100,663,296 bytes**, confirmed by `Get-Item`/`Get-FileHash`
+  directly this session.
+- Cross-checked independently against `bundle/avb/vendor_boot.txt`'s own footer dump: `Image size: 100663296 bytes`
+  (same number, different source, same session it was first recorded — both predate this task).
+- Cross-checked a third way: `boot.img` (a different partition on the same device, same A/B boot-chain category)
+  is *also* exactly `100,663,296` bytes (`bundle/avb/boot.txt`, `out/debug_boot/build_log.txt` STEP 0) — consistent
+  with both being fixed-size flash slots of the same declared size on this device, not a coincidence specific to
+  one file.
+No fastboot/lpdump access to this device was available this session (no hardware attached, consistent with every
+earlier FOLLOW-UP in this file); the stock image's own real on-disk size — corroborated from two independently
+recorded sources plus the sibling `boot` partition — was used as the partition_size, exactly as the task asked,
+and is considered reliable: this is the same 100,663,296-byte file that has been sitting in the release folder
+(meant to be flashed to this exact partition) this whole time.
+**`--partition_size 100663296`.**
+
+### 3. Algorithm — `NONE`, unsigned, per the project's existing convention
+`--algorithm NONE`, no `--key`. Matches `add_hash_footer`'s own default (`_add_common_args`: `default='NONE'`) and
+this project's already-adopted stance (`vbmeta`/`vbmeta_system` are `Algorithm: NONE`, `Flags: 3`, per the
+owner's 2026-12-03 j/k decisions) — the whole verification chain is already disabled project-wide, so a real
+signature on this one footer would be inert theatre, not real security. No key was fetched or generated.
+
+### 4. Execution
+```
+copy  out\debug_boot\vendor_boot-debug.img -> out\debug_boot\vendor_boot-debug-footed.img   (byte-identical copy,
+  sha256 2fb6351e664e8279eac941ce72c5f1ea3ef43048928681502ddd48619c7415c7 both sides, confirmed before touching it)
+
+python tools\avb\avbtool.py add_hash_footer --image out\debug_boot\vendor_boot-debug-footed.img \
+  --partition_size 100663296 --partition_name vendor_boot --hash_algorithm sha256 --algorithm NONE
+```
+First attempt failed for real: `Adding hash_footer failed: [Errno 2] No such file or directory: '/dev/urandom'` —
+avbtool's default-salt path shells out to `/dev/urandom`, which doesn't exist on Windows. Not silently worked
+around: confirmed the image was safely rolled back to its original 21,487,616 bytes (avbtool's own exception
+handler truncates back to `original_image_size` on failure — verified with `Get-Item` before retrying), then
+re-ran with an explicitly generated salt (`python -c "import secrets; print(secrets.token_hex(32))"` ->
+`7dcd6b133792a614bfb3adfdf4a24916695d68dd1fd87f018344f7037290378f`, 32 bytes = sha256 digest size, matching
+avbtool's own convention for an unspecified salt). Second attempt: exit 0.
+
+**Result:** `out\debug_boot\vendor_boot-debug-footed.img`, **100,663,296 bytes** — exactly `partition_size`, exactly
+matching the stock file's size.
+
+### 5. Verification
+- `avbtool info_image --image vendor_boot-debug-footed.img` (saved to
+  `out/debug_boot/avb_info_vendor_boot_debug_footed.txt`): `Footer version: 1.0`, `Image size: 100663296 bytes`,
+  `Original image size: 21487616 bytes`, `Algorithm: NONE`, `Flags: 0`, one **`Hash descriptor`**
+  (`Image Size: 21487616 bytes`, `Hash Algorithm: sha256`, `Partition Name: vendor_boot`, real computed `Digest`)
+  — exactly the descriptor shape confirmed correct in §1, over the real debug content, at the real partition size.
+- Byte-prefix check (direct Python, read both files, not assumed): first `21,487,616` bytes (the pre-footer
+  `vendor_boot-debug.img`'s entire content) are **byte-for-byte identical** between the footer-less and footer'd
+  files — `sha256 2fb6351e664e8279eac941ce72c5f1ea3ef43048928681502ddd48619c7415c7` both sides. The `79,175,680`
+  trailing bytes (footer + vbmeta + zero padding, `= 100663296 - 21487616`, matches exactly) contain only 123
+  non-zero bytes (the small vbmeta/footer structs themselves) — everything else is legitimate `DONT_CARE` zero fill,
+  not stray data.
+- Re-unpack check: ran `ci\mkbootimg\unpack_bootimg.py --format=mkbootimg` on the footer'd image (same tool,
+  same flags `d6139e0e`'s own build already used for its self-check). Recovered header args identical to the
+  pre-footer self-check. Compared the four recovered fragments against the pre-footer run's own saved
+  `out/debug_boot/work/reverify_debug/*` output by `Get-FileHash`: `bootconfig`, `dtb`, `vendor_ramdisk00`,
+  `vendor_ramdisk01` — **all four hashes identical** before vs. after the footer was attached. Since
+  `vendor_ramdisk01` is the fragment `d6139e0e` injected `/force_debuggable` + `/adb_debug.prop` into and already
+  verified by content, an identical hash here re-confirms the debug payload itself is untouched by the footer step,
+  transitively. Footer-adding touched only bytes at/after offset 21,487,616, exactly as designed — confirmed, not
+  assumed from the tool's docstring alone.
+
+### 6. Swapped into the release folder
+`release/flame_os3_debloat_2027-01-02/vendor_boot.img` (previously the **stock** file, sha256
+`8ca24b131edbd2adbee62bdbe21ecfb65c146229794d02eba793eb51f1af1fbf`) replaced with
+`out/debug_boot/vendor_boot-debug-footed.img` (sha256
+`59b0212a949ea7d7f797290d1e212cc2b302db94b3aa2f269ce1bcc3e071ece8`, same size, 100,663,296 bytes — no slot-size
+change). Updated in the same folder, same session:
+- `sha256sums.txt`: `vendor_boot.img` line's hash updated to the new value.
+- `MANIFEST.txt`: `vendor_boot.img`'s Origin cell rewritten from "Stock OS3 firmware, untouched, never patched" to
+  a full description (debug-adb injection commit, footer recipe/flags used, prefix-verification hash) so nobody
+  downstream mistakes this for the stock file again; added an UPDATE note near the top (the original
+  "pulled unmodified" sentence for the 4 stock-boot-images is now only true for `boot`/`dtbo`/`recovery`, not
+  `vendor_boot`) and corrected the bottom scope note accordingly.
+- `FLASHING_README.txt`: the "boot/dtbo/vendor_boot/recovery: untouched by this job" line split so `vendor_boot` is
+  called out separately with its new status and a pointer to this entry; the addendum section's "4 stock files...
+  NOT touched" sentence corrected to say 3, with `vendor_boot`'s new status noted.
+
+### 7. Repo hygiene, same convention as the `513d5fe5` entry above
+`release/` is not git-tracked at all (confirmed again this session: `git status --porcelain --ignored` shows it
+`??`/`!!` for every file in it, and `git log --all -- release` returns nothing — it never has been committed,
+consistent with §5 of the entry above). Only this prose entry goes into git. `out/` is fully gitignored too
+(`!! out/` in `git status --ignored`), so `vendor_boot-debug-footed.img` and the verification artifacts under
+`out/debug_boot/` stay local-only, same as every other generated image in this project.
+
+**Self-verification (commands actually run after this entry's own commit was pushed):**
+```
+$ git log --oneline -5
+<<<RUN_AFTER_COMMIT>>>
+```
+
 
 

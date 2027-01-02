@@ -118,7 +118,23 @@ log "parsed features: $FEATURES"
 # Build an -O feature string: keep every real feature word, turn OFF anything mke2fs would default-ON
 # that this image does NOT have (resize_inode, flex_bg are the two known absentees per prior research;
 # re-verify against the real $FEATURES string rather than assume).
-OFEAT="$(echo "$FEATURES" | tr ' ' ',')"
+#
+# EXCEPT shared_blocks: re-verified for real (run 53135192257, this fix's own prior attempt, failed
+# with "Invalid filesystem option set" even AFTER the orphan_file drop) by cloning
+# LonelyFool/e2fsdroid_and_mke2fs and reading its vendored e2fsprogs 1.45.4 source directly --
+# misc/mke2fs.c's edit_feature() rejects any -O token against its own "ok_features" bitmask
+# (mke2fs.c lines ~1162-1174), and that bitmask never includes EXT4_FEATURE_RO_COMPAT_SHARED_BLOCKS
+# (grepped misc/mke2fs.c and all of contrib/android/*.c for SHARED_BLOCKS/shared_blocks: zero hits in
+# either). lib/e2p/feature.c DOES parse the string to a valid bit (so it's not an "unknown token" like
+# orphan_file was) and lib/ext2fs/ext2fs.h's EXT2_LIB_FEATURE_RO_COMPAT_SUPP DOES list it as a
+# library-supported feature -- but mke2fs.c's narrower -O allowlist was simply never extended to cover
+# it, so passing it positively is unconditionally rejected. Not needed anyway: lib/ext2fs/openfs.c's
+# ext2fs_open2() unconditionally calls ext2fs_set_feature_shared_blocks(fs->super) itself whenever
+# EXT2_FLAG_SHARE_DUP is set on open (openfs.c lines 494-502) -- i.e. whenever e2fsdroid is invoked
+# with -s, which step 7 below always does -- so the bit gets set for us automatically at population
+# time regardless of what mke2fs wrote at format time. Strip it from mke2fs's own -O string here and
+# let e2fsdroid's -s flag set it instead.
+OFEAT="$(echo "$FEATURES" | tr ' ' '\n' | grep -v '^shared_blocks$' | paste -sd, -)"
 # mke2fs -t ext4 pulls in a much larger default feature set from /etc/mke2fs.conf's [fs_types]
 # ext4 profile than just resize_inode/flex_bg -- has_journal, metadata_csum, metadata_csum_seed,
 # 64bit and orphan_file are ALSO on by default and must be explicitly negated if the real image

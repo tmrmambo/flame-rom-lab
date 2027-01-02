@@ -717,6 +717,35 @@ jobs:
           compression-level: 0
           retention-days: 3
 
+  userdata-probe:
+    # ADDED 2027-01-03 (owner request): read-only, informational-only probe of the stock
+    # userdata.img placeholder image carried in release/flame_os3_debloat_2027-01-02/ (pulled by
+    # ci/stock_boot_images_job.sh) -- it is ~1.24 GiB physical / ~30 GiB logical, bigger than the
+    # "few MB placeholder" expectation. This job downloads its own copy of the firmware, extracts
+    # images/userdata.img, converts sparse->raw with simg2img, checks the real on-disk filesystem
+    # magic (no assumptions), and -- if ext4 -- lists key directories with debugfs -R (read-only,
+    # no mount, no write). Touches nothing under release/ or any manifest.
+    if: ${{ inputs.mode == 'userdata-probe' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Free space
+        run: bash ci/free_space.sh
+      - name: Setup tools
+        run: bash ci/setup_tools.sh
+      - name: Probe userdata.img (sparse->raw, fs magic, debugfs -R read-only listing)
+        env:
+          URL: ${{ inputs.firmware_url }}
+        run: bash ci/userdata_probe_job.sh "$URL"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: userdata-probe
+          path: userdata_probe_out.tar.gz
+          compression-level: 0
+          retention-days: 3
+
   trial-super:
     if: ${{ inputs.mode == 'trial-super' }}
     runs-on: ubuntu-latest

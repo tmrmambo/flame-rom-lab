@@ -214,8 +214,25 @@ log "== 6. mke2fs: empty ext4-featured shell with the REAL original image's own 
 # -t ext2's mke2fs.conf profile is minimal and mke2fs explicitly skips the "is this fs_type defined"
 # check for ext2, so this sidesteps the broken default entirely; every real feature we want is set
 # explicitly via our own -O string below regardless of base type.
+#
+# -N "$INODE_COUNT" ADDED 2027-01-02: root cause of run 53263351331's real, reproducible corruption
+# (e2fsck -fn: "WARNING: Filesystem still has errors" -- root-dir entries pointing at inodes in
+# "group 0's unused inodes area", inode 2 (root) ref count wrong, only 5297/336264 blocks marked
+# used in the new image's own bitmap despite the BaseFS map covering ~335242 blocks' worth of real
+# file data). $INODE_COUNT was parsed from the real image back in step 2 but never actually passed
+# to mke2fs -- without an explicit -N, mke2fs falls back to its own bytes-per-inode heuristic for a
+# 1.3 GB ext2-profile filesystem, which computed 84128 inodes, NOT the original's real 4576. A
+# different inode count changes the per-block-group inode table size and therefore the data-block
+# start offset of every block group -- which breaks the core assumption the `-d <base_fs>` BaseFS
+# map relies on (that block numbers recorded against the ORIGINAL image's geometry still mean the
+# same physical location in the NEW image). e2fsdroid's basefs_allocator still wrote bytes to the
+# old block numbers regardless, but those numbers now fall in different, geometry-shifted places
+# relative to the bitmaps/inode tables mke2fs actually built -- hence real (not cosmetic) bitmap
+# corruption. Passing -N pins the new filesystem to the SAME inode count as the original, so its
+# geometry (block groups, inode table sizes, data start offsets) matches exactly, which the `-d`
+# mechanism requires to be meaningful at all.
 rm -f "$W/new_system_a.img"
-"$BIN/mke2fs_built" -F -q -t ext2 -b "$BLOCK_SIZE" -I "$INODE_SIZE" -L "/" -m 0 \
+"$BIN/mke2fs_built" -F -q -t ext2 -b "$BLOCK_SIZE" -I "$INODE_SIZE" -N "$INODE_COUNT" -L "/" -m 0 \
   -O "$OFEAT" \
   -U "$FS_UUID" \
   -E "hash_seed=$HASH_SEED" \

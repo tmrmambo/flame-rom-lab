@@ -320,7 +320,15 @@ rm -rf "$W/system_tree_new"; cp -a "$W/system_tree_orig" "$W/system_tree_new"
 HTMLVIEWER_URL="https://github.com/tmrmambo/flame-rom-lab/releases/download/pilot-htmlviewer-1/HTMLViewer_patched.apk"
 curl -fsSL --retry 3 -o "$W/htmlviewer_patched.apk" "$HTMLVIEWER_URL" || { log "HTMLViewer download FAILED"; exit 1; }
 HV_DEST="$W/system_tree_new/priv-app/HTMLViewer/HTMLViewer.apk"
-[ -f "$HV_DEST" ] || { log "htmlviewer target not found in system_tree_new -- stopping"; exit 1; }
+if [ ! -f "$HV_DEST" ]; then
+  # rdump's root dump carries a nested "system/" directory (the -a /system mountpoint baked into
+  # the image's own layout, same as ci/e2fsdroid_job.sh's step 5 already found/handles) -- fall
+  # back to a real filesystem search rather than assume the top-level path.
+  found=$(find "$W/system_tree_new" -iname 'HTMLViewer.apk' | head -n1)
+  [ -n "$found" ] && HV_DEST="$found"
+fi
+[ -f "$HV_DEST" ] || { log "htmlviewer target not found anywhere in system_tree_new -- stopping"; exit 1; }
+log "htmlviewer target resolved to: ${HV_DEST#$W/system_tree_new/}"
 cp "$W/htmlviewer_patched.apk" "$HV_DEST"
 log "htmlviewer replaced (size now $(stat -c%s "$HV_DEST"))"
 sys_removed=0; sys_missing=0

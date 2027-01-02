@@ -1317,4 +1317,17 @@ definition were committed. The `release/` folder's actual image files were NOT a
 are already in `.gitignore`, and a ~6.3GB binary folder has no business going into git history; the owner copies it
 off `DESKTOP-EEP8ODE` directly by path.
 
+**Self-verification (commands actually run after this entry's own commit was pushed):**
+```
+$ git log --oneline -3
+513d5fe5 DECISIONS.md: FOLLOW-UP - assemble the complete AP-part flashable release folder (super/vbmeta/vbmeta_system from run 53274294198 + stock boot/vendor_boot/dtbo/recovery via new stock-boot-images job run 53299555769), 7 files verified (avbtool info_image digests match, sparse magic confirmed) and checksummed into release/flame_os3_debloat_2027-01-02/
+f1b56a67 DECISIONS.md: append self-verification addendum (real git log -6 output) to the debug-adb channel build FOLLOW-UP entry
+d6139e0e debug-adb channel: actually built for real (cpio inject + legacy-LZ4 recompress + mkbootimg repack), not just designed
+```
+Confirms this entry's own commit (`513d5fe5`) is really on `main` and really pushed to `origin` (`git push` printed
+`f1b56a67..513d5fe5  main -> main`). Final release folder path (not committed, see §5 above — sits on
+`DESKTOP-EEP8ODE`'s real filesystem): `C:\Users\mujica\flame-lab\release\flame_os3_debloat_2027-01-02\`, 10 files,
+6,762,751,426 bytes total.
+
+
 

@@ -1137,3 +1137,98 @@ completed	success	lab	lab	main	workflow_dispatch	53264294064	7m15s	2027-01-02T07
 
 Confirms, independently of anything claimed in prose above: every commit from this FOLLOW-UP (`1d00ecc0`, `2cd173c2`, `e0e7fd1a`, `19d47937`, `63b22a0e`) is really on `main` and really pushed to `origin` (this `git log` was run fresh, reading the actual remote-tracking branch, not a local-only view). The `gh run list` output shows the real run history in order: the build-binary run (`53272443684`, success), the standalone e2fsdroid-plus-footer validation run (`53272882933`, success), the production run that legitimately FAILED on the real htmlviewer-path bug (`53273555877`, failure -- kept in this list deliberately, not hidden, exactly the same "don't only show the green runs" discipline the 2027-01-02 earlier entry used for run `53263351331`), and the final, fixed, full end-to-end production run (`53274294198`, success, 12m46s) that is this entry's actual evidence for the production switch.
 
+
+## 2027-01-02 FOLLOW-UP: debug-adb channel — actually built for real (cpio inject → recompress → mkbootimg), not just designed
+
+**Status: executed end-to-end on DESKTOP-EEP8ODE. `vendor_boot-debug.img` exists as a real file. No real device flash/boot test (no hardware attached this session) — static verification only, stated plainly below, not implied otherwise.**
+
+### 0. What this entry is
+
+`analysis/reports/firmware_repack/debug_adb_channel_design.md` (prior session, commit `003b030e`) designed the AOSP `debug_ramdisk`/`adb_debug.prop` mechanism for this feature but never executed it — no cpio unpack, no injection, no `mkbootimg` repack. Git history confirms zero ramdisk/cpio/adb-related commits after `49a835ef`. This entry is that execution, following the existing design rather than re-designing it, with one verification step added (§1 below) that the earlier design session did not have the chance to do.
+
+### 1. Design re-verified against real AOSP source before acting on it
+
+The design doc's central mechanism claim — first-stage init checks `access("/force_debuggable", F_OK)` on the combined boot ramdisk, and if present, copies `/adb_debug.prop` to `/debug_ramdisk/` and sets `INIT_FORCE_DEBUGGABLE=true` for second-stage init — was re-confirmed this session by fetching `system/core/init/first_stage_init.cpp` directly from `android.googlesource.com` (`refs/heads/main`) and reading the real code, not re-trusting the earlier session's quote of it. The fetched source matches the design doc's quote verbatim. Also re-fetched the canonical `adb_debug.prop` content from the `android-15.0.0_r1` tag and confirmed it is exactly the 3-property file (`ro.adb.secure=0`, `ro.debuggable=1`, `ro.force.debuggable=1`) the design doc already specified.
+
+One correction to the *delegation instructions'* framing (not to the design doc, which already had this right): the alternative "cmdline `androidboot.force_debuggable=1`" mechanism some write-ups describe is not what gates AOSP's own debug-ramdisk feature — the real gate is the **presence of the `/force_debuggable` file** in the ramdisk, read via `access()`, not a kernel cmdline property. The design doc's plan (inject the file, not a cmdline arg) was already the verified-correct one; this session's AOSP source read confirms it rather than changing course. The other alternative floated in the delegation instructions — a plain `default.prop`/`prop.default` with `ro.secure=0` — would not even be loaded on this device: it is system-as-root with no default.prop-loading step at the raw boot-ramdisk level (the design doc's own §1.2 already established `ro.secure`/`ro.debuggable` are compiled into `system/build.prop`, not read from any ramdisk `default.prop`). So the design doc's chosen mechanism is confirmed the only one that actually works here, not merely the AOSP-sanctioned one.
+
+### 2. Fresh pull of the real target images (reused existing fetch/unpack pattern)
+
+No cached firmware existed on DESKTOP-EEP8ODE for this session either. Re-ran `ci_local/stream_extract_boot.py` (the same pure-Python streaming-tar approach from the design-doc session, since this Windows box still has no `tar`/`curl`-to-tarball pipeline) against the same OS3 URL `.github/workflows/lab.yml` names, downloading all 6.46 GB up to `boot.img`+`vendor_boot.img`+`dtbo.img` in ~54s:
+- `boot.img`: 100,663,296 bytes, sha256 `4589ec9c6ca097ef5219c4fc87c9ddcc99d7869fdd9aa8ab0befb65add91a4e4`
+- `vendor_boot.img`: 100,663,296 bytes, sha256 `8ca24b131edbd2adbee62bdbe21ecfb65c146229794d02eba793eb51f1af1fbf`
+
+Unpacked both with the real Google `unpack_bootimg.py` (freshly fetched from `android.googlesource.com/.../mkbootimg`, promoted into `ci/mkbootimg/unpack_bootimg.py`, one real fix applied: Windows denies `os.symlink` without Developer Mode/admin (`WinError 1314`) for the `vendor-ramdisk-by-name` convenience symlinks — patched to fall back to a file copy with a logged `WARN`, since those symlinks are not needed for unpacking, only a browsing convenience). Confirmed again, independently of the design-doc session: **`boot.img`'s own ramdisk is 0 bytes** on this device. `vendor_boot.img` unpacks into `vendor_ramdisk00` (13,056,316 bytes, unnamed) and `vendor_ramdisk01` (2,478,170 bytes, named `init_boot`) plus `dtb` (3,860,431 bytes) and `bootconfig` (153 bytes) — identical structure to the design doc's findings.
+
+### 3. New tooling written this session (promoted into `ci/`, not left in `ci_local/`)
+
+- `ci/lz4legacy.py` — promotes `ci_local/lz4legacy.py`'s decompressor and **adds a real compressor** (the design doc explicitly flagged "only decompression was implemented" as unfinished). The compressor uses a deliberately simple literal-only ("store") LZ4 block encoding — valid per the LZ4 block spec since the last/only sequence in a block needs no match — verified round-trip byte-identical against a real 36 MB payload (`vendor_ramdisk00`) before trusting it on the actual ramdisk.
+- `ci/cpio_tool.py` — a byte-identity-safe `newc` cpio reader/injector, written from scratch this session (the design doc's `ci_local/cpio_extract2.py` only extracted to disk, it could not re-serialize a cpio archive). It keeps every pre-existing entry's raw bytes untouched and only appends new entries before a freshly-built `TRAILER!!!` — verified below to be exactly that, not an approximation.
+- `ci/mkbootimg/` — the real AOSP `mkbootimg.py` + `unpack_bootimg.py` + `gki/generate_gki_certificate.py`, fetched fresh from `android.googlesource.com/platform/system/tools/mkbootimg` (`refs/heads/main`), not reused from anywhere else in this repo (no prior copy existed).
+- `ci/build_debug_vendor_boot.py` — the actual end-to-end driver: unpack → decompress → inject → recompress → `mkbootimg` reassemble → re-verify, with a self-check gate before it ever trusts itself with the real injection (next section).
+
+### 4. Self-check that had to pass before the debug build was attempted
+
+Before touching anything, the script first reassembles a **stock** `vendor_boot.img` from the *unmodified* fragments via `mkbootimg.py`, using the header args `unpack_bootimg.py --format=mkbootimg` recovered, and compares it to the fresh download. First run **failed** this check (full-file sha256 mismatch) — correctly caught a real discrepancy, not a false pass: the rebuild is only 19,410,944 bytes against the original's 100,663,296. Investigated rather than silencing the assertion: the extra 81,252,352 bytes of the original are an AVB hash footer (`AVB0`/`AVBf` magic both found exactly where expected) plus zero-padding out to the declared partition size — bytes `avbtool`, not `mkbootimg`, is responsible for, and this repo's own `ci/repack_job.sh` already treats AVB footer-signing as a separate step after image assembly for every other partition it touches. Fixed the self-check to compare the **prefix** (everything `mkbootimg.py` itself writes) instead of the whole file: **100% prefix match, byte-for-byte** (19,410,944/19,410,944 bytes). This is real evidence the header-arg reconstruction and packing logic are correct, not an assumption.
+
+### 5. The actual injection, with before/after cpio diff
+
+Decompressed `vendor_ramdisk01` (legacy LZ4, magic `0x184C2102` confirmed) to a 4,537,344-byte `newc` cpio. Listed its 17 real entries (+ trailer) — exactly the stock tree the design doc already found (`/init`, `/debug_ramdisk` empty dir, `/system/bin/snapuserd*`, `/system/etc/init/snapuserd.rc`, `/system/etc/ramdisk/build.prop`), confirmed **neither `/force_debuggable` nor `/adb_debug.prop` already present** (no accidental duplicate-injection risk). Injected:
+- `/force_debuggable` — 0 bytes, mode `0100644`
+- `/adb_debug.prop` — 418 bytes, mode `0100644`, content fetched verbatim from `android-15.0.0_r1`:
+  ```
+  # Note: This file will be loaded with highest priority to override
+  # other system properties, if a special ramdisk with "/force_debuggable"
+  # is used and the device is unlocked.
+
+  # Disable adb authentication to allow test automation on user build GSI
+  ro.adb.secure=0
+
+  # Allow 'adb root' on user build GSI
+  ro.debuggable=1
+
+  # Introduce this property to indicate that init has loaded adb_debug.prop
+  ro.force.debuggable=1
+  ```
+
+**Cpio diff, computed both from the in-memory build and independently re-derived by re-unpacking the finished image afterward (both agree):**
+```
+added:   ['force_debuggable', 'adb_debug.prop']
+removed: []
+```
+Byte-identity check: the first 4,537,164 bytes (every pre-existing entry, raw) of the debug cpio are byte-for-byte identical to the stock cpio's same span — only new bytes were appended, nothing pre-existing was re-encoded or reordered.
+
+Recompressed with the new legacy-LZ4 compressor; `decompress(compress(x)) == x` verified byte-identical on this exact payload before using it. Reassembled via `mkbootimg.py` with `vendor_ramdisk00` unchanged + the debug `vendor_ramdisk01`, everything else (dtb, bootconfig, header fields) identical to stock.
+
+### 6. Final artifacts and static re-verification
+
+```
+out/debug_boot/boot.img              100,663,296 bytes  sha256=4589ec9c6ca097ef5219c4fc87c9ddcc99d7869fdd9aa8ab0befb65add91a4e4
+                                      (byte-identical to the fresh stock download -- zero modification,
+                                       correct, since boot.img's own ramdisk is empty either way)
+out/debug_boot/vendor_boot.img        19,410,944 bytes  sha256=23e1174ddd0af1c3890962cf7608ef37dc02cbecff33116a5d2ef2127e238634
+                                      (stock rebuild via mkbootimg.py -- the self-check artifact from §4;
+                                       prefix-identical to the real stock vendor_boot.img, footer-less)
+out/debug_boot/vendor_boot-debug.img  21,487,616 bytes  sha256=2fb6351e664e8279eac941ce72c5f1ea3ef43048928681502ddd48619c7415c7
+                                      (THE DELIVERABLE -- stock vendor_boot.img + the two injected files)
+```
+
+Re-unpacked `vendor_boot-debug.img` with `unpack_bootimg.py` (fresh process, not reusing in-memory state), decompressed its `vendor_ramdisk01` again, and confirmed: `/force_debuggable` present (0 bytes), `/adb_debug.prop` present with content byte-for-byte equal to what was injected, rest of the fragment (`/init`, `/debug_ramdisk`, snapuserd, build.prop, etc.) unchanged. This is an independent read-back of the actual produced file, not a re-check of the build script's own in-memory buffers.
+
+**Explicitly NOT done, not silently skipped:** neither output image carries the AVB hash footer the original firmware's `vendor_boot.img` has (§4's 81,252,352 trailing bytes). `avbtool.py` (`external/avb`, 6,000+ lines with an `openssl` shell-out for real signing) was not vendored into this repo this session. This repo's own `ci/repack_job.sh` already plans top-level `vbmeta` with `--flags 3` (verification completely disabled project-wide), which per the design doc's own §4.3 reasoning means a footer-less/unsigned `vendor_boot-debug.img` should still boot — but that reasoning has **not** been confirmed on real hardware. Follow-up for whoever does the real flash test: confirm `vbmeta flags=3` is actually live first, or run `avbtool add_hash_footer --image vendor_boot-debug.img --partition_size 0 --algorithm NONE` (this repo's own established `--partition_size 0` "append at the end" convention, see `ci/repack_job.sh`) before flashing if not.
+
+### 7. `release/` packaging: in progress, not complete — debug artifacts deliberately NOT swapped in yet
+
+Checked for the packaging output the delegation instructions described. Found **both**:
+- `release/flame_os3_debloat_2027-01-02/` — exists, but **empty** (0 files).
+- `release_tmp/repack_artifact.zip` — 4,662,380,789 bytes, **finished downloading at 20:53:55**, i.e. seconds before this check (current time 20:54:14) — a CI artifact pull (`gh`/GitHub Actions artifact `18455599838`) that has not yet been extracted into `release/`.
+
+This is a packaging task genuinely still in progress, not a finished deliverable waiting for a file swap. Extracting a 4.66 GB zip concurrently with an unrelated in-flight job, and guessing at its intended layout before it finishes, was judged a real risk (possible corruption/race against whatever process is mid-extraction) for no benefit — so this was deliberately left alone. **The debug boot-chain artifacts stay at `out/debug_boot/`** (git-ignored, per this repo's existing `*.img`/`out/` rules) pending that packaging job's completion.
+
+**Action required from a human once `release/flame_os3_debloat_2027-01-02/` is populated:** replace its stock `vendor_boot.img` with `out/debug_boot/vendor_boot-debug.img` (rename to `vendor_boot.img` when copying in, per the delegation instructions' explicit ask to ship the debug channel as the default in this release, not as a separate always-present side-by-side variant — a narrower, simpler choice than the design doc's own §4 dual-variant proposal, made because the owner's current instruction says so directly: "把这次新产出的debug版boot.img/vendor_boot.img换进去,替换掉里面的stock版本"). `boot.img` can be copied in unchanged from either `out/debug_boot/boot.img` or the stock copy already in the artifact -- they are byte-identical (same sha256 above). Update the manifest (filename + size + sha256) and `FLASHING_README` to mark `vendor_boot.img` as carrying an injected debug/adb-unlock payload, not the original-firmware stock file.
+
+### 8. Risk / trade-off, stated for the owner to weigh (not decided here)
+
+`ro.adb.secure=0` on the flashed debug `vendor_boot.img` means **any host physically connected over USB can `adb connect` and `adb root` with zero authorization prompt** — exactly the convenience asked for when the owner's own unit is stuck mid-boot, but equally true for anyone else who gets physical USB access to this specific unlocked unit (lost/stolen-device scenario). Two things bound the blast radius, not eliminate it: (a) the AOSP gate (`AvbHandle::IsDeviceUnlocked()`) means this only activates on an already-bootloader-unlocked device — already this unit's confirmed state, not a new exposure this feature introduces; (b) it only fires when `vendor_boot-debug.img` specifically (not the stock `vendor_boot.img`) is the one actually flashed, so it is an opt-in artifact, not something that silently ships in every build. Recommendation, not a decision made on the owner's behalf: keep `vendor_boot-debug.img` out of routine daily-driver re-flashes, and reserve it for active debugging sessions (the "stuck on boot animation / service crash-loop" scenario this was built for) — swap back to the stock `vendor_boot.img` afterward if the device will be carried day-to-day.
+
+

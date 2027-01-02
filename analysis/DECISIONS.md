@@ -1247,3 +1247,74 @@ e0e7fd1a repack_job.sh: PRODUCTION SWITCH -- replace debugfs surgery (steps 4d/4
 
 Confirms: this entry's commit (`d6139e0e`) is really on `main` and really pushed to `origin` (this `git log` was run fresh against the real local HEAD, which `git push` above already confirmed is in sync with `origin/main` via the `b70ff3e7..d6139e0e  main -> main` line `git push` printed). Also visible, independently of anything claimed in prose above: `b70ff3e7` — a *different*, already-on-`main` commit that added a "stock-boot-images job to pull unmodified boot/vendor_boot/dtbo/recovery stock images ... for release packaging" — is the real explanation for why `release_tmp/repack_artifact.zip` and `release/flame_os3_debloat_2027-01-02/` existed on this machine at all going into this task: a separate, concurrent packaging effort, exactly as §7 above inferred from the freshly-downloaded-but-not-yet-extracted zip's timestamp, now corroborated by the commit log rather than resting on inference alone.
 
+
+## FOLLOW-UP 2027-01-02: complete "AP part" flashable release folder assembled (super/vbmeta/vbmeta_system + stock boot/vendor_boot/dtbo/recovery), 7 files, verified and checksummed
+
+**What this is:** packaging-only, no new code changes to the repack/boot logic itself, no real device touched. Goal:
+put the 7 files the owner needs to fastboot-flash this release into one clean folder on `DESKTOP-EEP8ODE`, ready to
+copy to another machine. `git log` above already shows `b70ff3e7` (the `ci/stock_boot_images_job.sh` + workflow job
+this entry uses) landed earlier in this same session's chain; this entry is the actual packaging that commit enabled.
+
+**1. super.img/vbmeta.img/vbmeta_system.img** — re-downloaded run `53274294198`'s `repack` artifact fresh (the
+`release_tmp/repack_artifact.zip`/`release/flame_os3_debloat_2027-01-02/` that existed on disk going into this task
+were a concurrent/different session's in-progress work, per the note directly above, not reused here — this task's
+own download was done independently and verified independently). `gh run download` stalled again past ~2GB on this
+artifact size (same already-documented limitation, see "stalled repeatedly" elsewhere in this file); worked around
+the same way: GitHub REST API artifact-zip endpoint (`/actions/artifacts/18455599838/zip`) + `curl`, authenticated
+with `gh auth token`. First attempt (resumed with `curl -C -` after an interrupted transfer) produced a file
+**4,662,380,789 bytes** — larger than the API's reported `size_in_bytes` of `4,634,675,445`, i.e. corrupt (the
+resume almost certainly duplicated/overlapped bytes because this redirect-based endpoint does not reliably honor
+HTTP Range on resume) — that file was deleted and NOT used. A clean single-shot `curl -L --retry 5 --retry-all-errors`
+(no `-C`) produced a file of exactly **4,634,675,445 bytes**, matching the API's `size_in_bytes` exactly — used this
+one. Extracted `repack_out.tar.gz` → `repack_out/`: `super.img` (6,432,433,376 bytes), `vbmeta.img` (4,096 bytes),
+`vbmeta_system.img` (4,096 bytes) — all three present, matching the run's own logged sizes exactly.
+- `super.img`: first 8 bytes read directly = `3A FF 26 ED 01 00 00 00` — genuine Android sparse-image magic
+  (`0xED26FF3A` LE), not truncated/corrupt.
+- `vbmeta.img`, `avbtool info_image` (fetched fresh from `android.googlesource.com/platform/external/avb` since no
+  local copy was on hand) run directly on this file: `Flags: 3`, `Algorithm: NONE`, Hashtree descriptors for
+  `mi_ext` (Root Digest `9667d998969c1e1014ffff75c27bc41e21f4338d6f814b9eb044be133ae50bec`) and `vendor`
+  (Root Digest `a66177526122c60484d874e5cbeb8d922983f83a4189ec68822b883b67055c07`) — both match this file's own
+  2027-01-02 §8 entry above byte-for-byte on the digest strings.
+- `vbmeta_system.img`, `avbtool info_image` run directly: `Flags: 3`, `Algorithm: NONE`, Hashtree descriptors for
+  `product` (Root Digest `02b4eeb58d8a79470f76aa34133ebd0773f41f3b49a6b8d64b0ca759130d449b`), `system`
+  (Root Digest `c50049808f04f5dcd8e5deedaeed954b0256b4e8196a46085620033179ccb006`, Image Size `1377337344`), and
+  `system_ext` (Root Digest `7c57248eb1d5611cd4963cd3670b64ac55c3cea3adf5b177b7ab14d39ffd5693`) — again all three
+  match the earlier §8 entry exactly.
+
+**2. boot.img/vendor_boot.img/dtbo.img/recovery.img** — confirmed no local copy existed (`bundle/` empty of these,
+as the task description already established) and none of the existing analysis CI jobs (`ci/boot_only.sh`,
+`ci/recovery_job.sh`, `ci/recimg_job.sh`) actually keep the raw `.img` files in their uploaded artifacts — they only
+keep unpacked ramdisk text content for analysis, by design. Rather than fetch the whole ~6.5GB OS3 firmware tgz
+locally just for 4 small images, added a small new CI job, `ci/stock_boot_images_job.sh` (mode=`stock-boot-images`,
+wired into `.github/workflows/lab.yml`), that reuses the exact same `aria2c`+`tar -xzf fw.tgz --wildcards
+'*/images/boot.img' '*/images/vendor_boot.img' '*/images/dtbo.img' '*/images/recovery.img'` logic and the same
+firmware URL `ci/boot_only.sh`/`ci/extract.sh`/`ci/recovery_job.sh` already use, but keeps and uploads the raw
+images themselves plus their sha256, instead of discarding them after ramdisk analysis. Committed (`b70ff3e7`),
+pushed, dispatched via `gh workflow run lab.yml -f mode=stock-boot-images`, run `53299555769` completed success in
+1m48s. Downloaded via plain `gh run download` (artifact only ~330MB compressed, well under the size that triggers
+the stall) — no workaround needed at this size. Extracted: `boot.img` (100,663,296 bytes), `vendor_boot.img`
+(100,663,296 bytes), `dtbo.img` (24,117,248 bytes), `recovery.img` (104,857,600 bytes) — all four non-empty, and
+`boot.img`/`vendor_boot.img`/`recovery.img` sizes match this project's own earlier `recovery_job.sh` pull of the
+same OS3 firmware (`recovery_out/images_ls.txt`: boot.img and vendor_boot.img both 100663296 bytes, recovery.img
+104857600 bytes) exactly — confirming the same stock files were pulled again, not substituted.
+
+**3. Assembled release folder:** `release/flame_os3_debloat_2027-01-02/` (repo-local, gitignored — see §5 below) —
+`super.img`, `vbmeta.img`, `vbmeta_system.img`, `boot.img`, `vendor_boot.img`, `dtbo.img`, `recovery.img`,
+`FLASHING_README.txt` (the job's own text, with an appended addendum listing all 7 files and a suggested
+`fastboot flash` order: super → boot → vendor_boot → dtbo → vbmeta → vbmeta_system → recovery — deliberately
+excluding bootloader/modem/tz/xbl), `MANIFEST.txt` (full provenance per file) and `sha256sums.txt`
+(`sha256sum`-compatible checksum list). Total folder size: 6,762,751,426 bytes (~6.3 GiB). Kept as a plain folder,
+not zipped, per the owner's own instruction (so it can be copied with Explorer/scp/rsync directly).
+
+**4. Honest gaps, stated plainly:** no real device was flashed or even connected this session — this is file
+packaging only, exactly as scoped. The `vbmeta`/`vbmeta_system` pair is unsigned (`Algorithm: NONE`) and only safe
+on an already-unlocked bootloader, as the existing `FLASHING_README.txt` text already said — this entry changes
+nothing about that. `boot.img`/`vendor_boot.img`/`dtbo.img`/`recovery.img` are stock and were never intended to be
+modified by any part of this project.
+
+**5. Repo hygiene:** only this prose entry, `ci/stock_boot_images_job.sh`, and the `.github/workflows/lab.yml` job
+definition were committed. The `release/` folder's actual image files were NOT added to git — `*.img`/`*.tgz`/`*.zip`
+are already in `.gitignore`, and a ~6.3GB binary folder has no business going into git history; the owner copies it
+off `DESKTOP-EEP8ODE` directly by path.
+
+

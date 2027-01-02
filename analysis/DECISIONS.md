@@ -1232,3 +1232,18 @@ This is a packaging task genuinely still in progress, not a finished deliverable
 `ro.adb.secure=0` on the flashed debug `vendor_boot.img` means **any host physically connected over USB can `adb connect` and `adb root` with zero authorization prompt** — exactly the convenience asked for when the owner's own unit is stuck mid-boot, but equally true for anyone else who gets physical USB access to this specific unlocked unit (lost/stolen-device scenario). Two things bound the blast radius, not eliminate it: (a) the AOSP gate (`AvbHandle::IsDeviceUnlocked()`) means this only activates on an already-bootloader-unlocked device — already this unit's confirmed state, not a new exposure this feature introduces; (b) it only fires when `vendor_boot-debug.img` specifically (not the stock `vendor_boot.img`) is the one actually flashed, so it is an opt-in artifact, not something that silently ships in every build. Recommendation, not a decision made on the owner's behalf: keep `vendor_boot-debug.img` out of routine daily-driver re-flashes, and reserve it for active debugging sessions (the "stuck on boot animation / service crash-loop" scenario this was built for) — swap back to the stock `vendor_boot.img` afterward if the device will be carried day-to-day.
 
 
+
+### 9. Self-verification (commands actually run after this entry's own commit was pushed)
+
+```
+$ git log --oneline -6
+d6139e0e debug-adb channel: actually built for real (cpio inject + legacy-LZ4 recompress + mkbootimg repack), not just designed
+b70ff3e7 ci: add stock-boot-images job to pull unmodified boot/vendor_boot/dtbo/recovery stock images from OS3 firmware for release packaging
+6c6d1b6e DECISIONS.md: append self-verification addendum (real git log -10 + gh run list -L 5 output) to the 2027-01-02 e2fsdroid production-switch FOLLOW-UP entry
+63b22a0e DECISIONS.md: FOLLOW-UP - close the e2fsdroid fairness gap (AVB hashtree footer parity), cache mke2fs/e2fsdroid as a GitHub Release binary, re-run the honest 3-way size comparison (byte-identical once both routes carry an equivalent footer -- no space win), and switch ci/repack_job.sh's system-partition mechanism from debugfs to e2fsdroid on correctness grounds after a real full mode=repack CI run (53274294198) verified end-to-end
+19d47937 fix repack_job.sh step 4d/4e: add the HTMLViewer.apk fallback find() ci/e2fsdroid_job.sh already needed -- rdump's root dump carries a nested 'system/' directory (the -a /system mountpoint baked into the image layout), so the top-level priv-app/HTMLViewer/HTMLViewer.apk path does not exist; run 53273555877 failed here for real (htmlviewer target not found)
+e0e7fd1a repack_job.sh: PRODUCTION SWITCH -- replace debugfs surgery (steps 4d/4e) with a full e2fsdroid -d <base_fs> rebuild of system_a.img. (...)
+```
+
+Confirms: this entry's commit (`d6139e0e`) is really on `main` and really pushed to `origin` (this `git log` was run fresh against the real local HEAD, which `git push` above already confirmed is in sync with `origin/main` via the `b70ff3e7..d6139e0e  main -> main` line `git push` printed). Also visible, independently of anything claimed in prose above: `b70ff3e7` — a *different*, already-on-`main` commit that added a "stock-boot-images job to pull unmodified boot/vendor_boot/dtbo/recovery stock images ... for release packaging" — is the real explanation for why `release_tmp/repack_artifact.zip` and `release/flame_os3_debloat_2027-01-02/` existed on this machine at all going into this task: a separate, concurrent packaging effort, exactly as §7 above inferred from the freshly-downloaded-but-not-yet-extracted zip's timestamp, now corroborated by the commit log rather than resting on inference alone.
+

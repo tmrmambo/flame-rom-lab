@@ -697,6 +697,26 @@ jobs:
           compression-level: 0
           retention-days: 3
 
+  stock-boot-images:
+    if: ${{ inputs.mode == 'stock-boot-images' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup tools
+        run: bash ci/setup_tools.sh
+      - name: Pull untouched stock boot/vendor_boot/dtbo/recovery images
+        env:
+          URL: ${{ inputs.firmware_url }}
+        run: bash ci/stock_boot_images_job.sh "$URL"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: stock-boot-images
+          path: stock_boot_images_out.tar
+          compression-level: 0
+          retention-days: 3
+
   trial-super:
     if: ${{ inputs.mode == 'trial-super' }}
     runs-on: ubuntu-latest

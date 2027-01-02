@@ -1572,3 +1572,20 @@ entry in this file -- confirmed again this session (`git status --short` shows `
 directory, unchanged from before this task).
 
 ### 7. Self-verification (commands actually run after this entry's own commit was pushed)
+
+```
+$ git log --oneline -5
+1ae04273 DECISIONS.md: FOLLOW-UP - pull metadata.img/userdata.img stock placeholder images via the extended stock-boot-images job (run 53319479948), honestly record real sizes (metadata 45132B/16MiB logical, userdata 1301197432B/~30GiB logical sparse), verify Android sparse magic + sha256 match, copy into release/flame_os3_debloat_2027-01-02, switch flash_wipe_data.bat from bare erase to erase-then-flash matching stock flash_all.bat, update MANIFEST/sha256sums/FLASHING_README
+49eb20c9 ci: extend stock-boot-images job to also pull metadata.img/userdata.img stock placeholder images for flash_wipe_data.bat erase+flash fix
+577a7c9d DECISIONS.md: append self-verification addendum (real git log -5 output) to the vendor_boot AVB hash footer FOLLOW-UP entry
+fe07018a DECISIONS.md: FOLLOW-UP - attach an unsigned AVB hash footer (avbtool add_hash_footer, not add_hashtree_footer, partition_size=100663296 matching the stock vendor_boot slot) to the debug-adb vendor_boot image and swap it into release/flame_os3_debloat_2027-01-02/vendor_boot.img, with MANIFEST/sha256sums/FLASHING_README updated to stop describing it as stock
+7927fa2c DECISIONS.md: add the missing self-verification addendum (real git log -3 output) to the AP-part release-folder FOLLOW-UP entry
+```
+Confirms this entry's own commit (`1ae04273`) is really on `main`. `git push origin main` printed
+`49eb20c9..1ae04273  main -> main`, confirming it is really on `origin` too. The files this entry describes, on
+this machine's real filesystem (`release/` is deliberately not git-tracked, see section 6 above):
+`C:\Users\mujica\flame-lab\release\flame_os3_debloat_2027-01-02\metadata.img` (45,132 bytes, sha256
+`bb7e927e29b1b25b7de11ca10bae684bdff121d861220964b41559d6e3b966e1`) and
+`C:\Users\mujica\flame-lab\release\flame_os3_debloat_2027-01-02\userdata.img` (1,301,197,432 bytes, sha256
+`3d5c72b1fff7a568aa6dcc397c3d25a246c8b8256a984228d9f9ce1ba0ee432f`), both re-verified present with these exact
+hashes via `Get-FileHash` immediately before this addendum was written.
